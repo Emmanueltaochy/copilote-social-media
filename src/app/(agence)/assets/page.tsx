@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { VideoMedia } from "@/components/ui/Cover";
 import { scopeClientId } from "@/lib/scope";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/Screen";
@@ -311,9 +312,7 @@ export default async function AssetsPage({
                     >
                       <div className="relative aspect-4/5 bg-slot">
                         {video ? (
-                          <span className="flex h-full items-center justify-center">
-                            <Eyebrow>Vidéo</Eyebrow>
-                          </span>
+                          <VideoMedia id={asset.id} lecture className="absolute inset-0 block" />
                         ) : (
                           <Image
                             src={`/api/media/${asset.id}?format=thumb`}

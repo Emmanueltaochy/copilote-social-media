@@ -1,9 +1,8 @@
-import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { and, eq } from "drizzle-orm";
 import { db, assets, shootCrew } from "@/db";
 import { currentUser } from "@/lib/auth";
+import { fileResponse } from "@/lib/serve-file";
 import { absolutePath, displayPathFor, thumbPathFor } from "@/lib/storage";
 
 /**
@@ -67,18 +66,16 @@ export async function GET(
   if (!served) return new Response("Fichier absent du disque", { status: 404 });
 
   const isOriginal = served.relative === asset.storagePath;
-  const stream = Readable.toWeb(createReadStream(served.file)) as ReadableStream;
-  return new Response(stream, {
-    headers: {
-      "Content-Type": isOriginal ? asset.mimeType : "image/webp",
-      "Content-Length": String(served.size),
-      ...(format === "original"
-        ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(downloadName(asset.filename, asset.mimeType))}` }
-        : {}),
-      // Privé : un cache partagé ne doit pas resservir le média d'un client
-      // à quelqu'un d'autre.
-      "Cache-Control": "private, max-age=3600",
-    },
+  // Par morceaux quand le navigateur le demande : c'est ce qui permet de lire
+  // une vidéo sur iPhone et iPad (voir lib/serve-file).
+  return fileResponse(request, served.file, served.size, {
+    "Content-Type": isOriginal ? asset.mimeType : "image/webp",
+    ...(format === "original"
+      ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(downloadName(asset.filename, asset.mimeType))}` }
+      : {}),
+    // Privé : un cache partagé ne doit pas resservir le média d'un client
+    // à quelqu'un d'autre.
+    "Cache-Control": "private, max-age=3600",
   });
 }
 

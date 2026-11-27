@@ -64,7 +64,7 @@ export function MediaCard({
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3 p-[14px]">
           {attached.map((a, i) => (
             <div key={a.id} className="flex flex-col gap-1">
-              <Cover asset={a} ratio="4/5" />
+              <Cover asset={a} ratio="4/5" lecture />
               <span className="clip text-micro text-ink-3">
                 {isCarousel ? `Vue ${i + 1} · ` : i === 0 ? "Couverture · " : ""}
                 {a.filename}

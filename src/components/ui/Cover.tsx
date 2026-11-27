@@ -19,9 +19,10 @@ const VIDEO = /^video\//;
  * pour une couverture en pleine largeur sur un téléphone — où la miniature,
  * étirée, sortait floue.
  *
- * Une vidéo n'a pas de miniature — les extraire demanderait ffmpeg, absent de
- * ce serveur. Elle est donc annoncée comme telle plutôt que représentée par
- * une image trompeuse.
+ * Une vidéo n'a pas de miniature fabriquée (il faudrait ffmpeg, absent du
+ * serveur) : le navigateur affiche lui-même sa première image, avec un bouton
+ * lecture par-dessus. `lecture` la rend lisible sur place, avec ses commandes,
+ * là où le contenu est montré en grand (page d'un contenu, approbations).
  */
 export function Cover({
   asset,
@@ -29,6 +30,7 @@ export function Cover({
   className,
   label,
   sizes = "240px",
+  lecture = false,
 }: {
   asset: CoverAsset;
   ratio?: "4/5" | "1/1" | "16/9";
@@ -36,6 +38,8 @@ export function Cover({
   label?: string;
   /** Largeur affichée, au format de l'attribut HTML `sizes`. */
   sizes?: string;
+  /** Vidéo : lecteur avec ses commandes plutôt qu'un aperçu. */
+  lecture?: boolean;
 }) {
   const box = cn(
     "relative block overflow-hidden rounded-card bg-slot",
@@ -56,13 +60,10 @@ export function Cover({
   }
 
   if (VIDEO.test(asset.mimeType)) {
-    return (
-      <span className={box}>
-        <span className="flex h-full items-center justify-center">
-          <Eyebrow>Vidéo</Eyebrow>
-        </span>
-      </span>
-    );
+    // Pastille de calendrier ou de liste (quelques dizaines de pixels) : pas de
+    // première image à charger, seulement le signe lecture, à sa taille.
+    const petit = /^\d+px$/.test(sizes) && parseInt(sizes, 10) <= 64;
+    return <VideoMedia id={asset.id} lecture={lecture} petit={petit} className={box} />;
   }
 
   return (
@@ -78,6 +79,73 @@ export function Cover({
         decoding="async"
         className="absolute inset-0 h-full w-full object-cover"
       />
+    </span>
+  );
+}
+
+/**
+ * Une vidéo hébergée dans Pilot. En aperçu : la première image, muette, avec
+ * un bouton lecture (le clic suit le lien qui l'entoure). En lecture : le
+ * lecteur du navigateur, qui marche aussi sur iPhone grâce à l'envoi par
+ * morceaux de /api/media.
+ */
+export function VideoMedia({
+  id,
+  lecture,
+  petit,
+  className,
+}: {
+  id: string;
+  lecture?: boolean;
+  petit?: boolean;
+  className?: string;
+}) {
+  const src = `/api/media/${id}`;
+  if (lecture) {
+    return (
+      <span className={cn(className, "bg-black")}>
+        <video
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          className="absolute inset-0 h-full w-full bg-black object-contain"
+        />
+      </span>
+    );
+  }
+  if (petit) {
+    return (
+      <span className={cn(className, "bg-night")}>
+        <span className="absolute inset-0 flex items-center justify-center text-white">
+          <svg width="40%" height="40%" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M8 5.5v13l11-6.5z" />
+          </svg>
+        </span>
+        <span className="sr-only">Vidéo</span>
+      </span>
+    );
+  }
+  return (
+    <span className={cn(className, "bg-black")}>
+      {/* « #t=0.1 » : Safari n'affiche la première image qu'avec un instant de départ. */}
+      <video
+        src={`${src}#t=0.1`}
+        muted
+        playsInline
+        preload="metadata"
+        tabIndex={-1}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      />
+      <span className="absolute inset-0 flex items-center justify-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-night/70 text-white shadow-lg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M8 5.5v13l11-6.5z" />
+          </svg>
+        </span>
+      </span>
+      <span className="sr-only">Vidéo</span>
     </span>
   );
 }

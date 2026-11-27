@@ -1,10 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
-import { Eyebrow } from "@/components/ui/primitives";
 import { assetsAtRoot, listAssetFolders, listAssets } from "@/db/queries";
 import { aplatir, enfants, filDAriane } from "@/lib/folders";
 import { formatBytes, isVideo } from "@/lib/storage";
+import { VideoMedia } from "@/components/ui/Cover";
 import { cn } from "@/lib/cn";
 import { contextePortail } from "@/lib/portail";
 
@@ -132,9 +132,7 @@ export default async function MediasPage({
               >
                 <span className="relative block aspect-4/5 bg-slot">
                   {isVideo(asset.mimeType) ? (
-                    <span className="flex h-full items-center justify-center">
-                      <Eyebrow>Vidéo</Eyebrow>
-                    </span>
+                    <VideoMedia id={asset.id} className="absolute inset-0 block" />
                   ) : (
                     <Image
                       src={`/api/media/${asset.id}?format=thumb`}

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { Eyebrow } from "./primitives";
+import { VideoMedia } from "./Cover";
 import { cn } from "@/lib/cn";
 
 export type Slide = { id: string; mimeType: string; filename: string };
@@ -51,9 +51,7 @@ export function Carousel({
         )}
       >
         {current.mimeType.startsWith("video/") ? (
-          <span className="flex h-full items-center justify-center">
-            <Eyebrow>Vidéo</Eyebrow>
-          </span>
+          <VideoMedia key={current.id} id={current.id} lecture className="absolute inset-0 block" />
         ) : (
           <Image
             src={`/api/media/${current.id}`}

@@ -1,9 +1,8 @@
-import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { db, assets } from "@/db";
 import { verifyMediaSignature } from "@/lib/media-sign";
+import { fileResponse } from "@/lib/serve-file";
 import { absolutePath } from "@/lib/storage";
 
 /**
@@ -30,13 +29,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch {
     return new Response("Fichier absent du disque", { status: 404 });
   }
-  const stream = Readable.toWeb(createReadStream(file)) as ReadableStream;
-  return new Response(stream, {
-    headers: {
-      "Content-Type": asset.mimeType,
-      "Content-Length": String(size),
-      "Content-Disposition": `inline; filename="${encodeURIComponent(asset.filename)}"`,
-      "Cache-Control": "private, no-store",
-    },
+  return fileResponse(request, file, size, {
+    "Content-Type": asset.mimeType,
+    "Content-Disposition": `inline; filename="${encodeURIComponent(asset.filename)}"`,
+    "Cache-Control": "private, no-store",
   });
 }
