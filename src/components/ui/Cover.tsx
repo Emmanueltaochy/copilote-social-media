@@ -106,6 +106,7 @@ export function VideoMedia({
       <span className={cn(className, "bg-black")}>
         <video
           src={src}
+          poster={`${src}?format=poster`}
           controls
           playsInline
           preload="metadata"
@@ -128,12 +129,14 @@ export function VideoMedia({
   }
   return (
     <span className={cn(className, "bg-black")}>
-      {/* « #t=0.1 » : Safari n'affiche la première image qu'avec un instant de départ. */}
+      {/* La couverture fabriquée par le serveur : rien de la vidéo n'est chargé
+          tant qu'on ne la lance pas, une liste de dix vidéos reste légère. */}
       <video
-        src={`${src}#t=0.1`}
+        src={src}
+        poster={`${src}?format=poster`}
         muted
         playsInline
-        preload="metadata"
+        preload="none"
         tabIndex={-1}
         aria-hidden
         className="pointer-events-none absolute inset-0 h-full w-full object-cover"

@@ -47,6 +47,26 @@ export async function register() {
   const { installBundledPortalVideo } = await import("@/lib/portail-video-bundle");
   await installBundledPortalVideo().catch((e) => console.warn("[pilot] vidéo du portail", e));
 
+  // Versions légères des vidéos importées avant leur mise en place (60 derniers
+  // jours) : une à la fois, en arrière-plan. Celles déjà faites sont sautées.
+  setTimeout(async () => {
+    try {
+      const { db, assets } = await import("@/db");
+      const { and, gte, like } = await import("drizzle-orm");
+      const { prevoirVersionLegere } = await import("@/lib/video-web");
+      const depuis = new Date(Date.now() - 60 * 86_400_000);
+      const videos = await db
+        .select({ storagePath: assets.storagePath, createdAt: assets.createdAt })
+        .from(assets)
+        .where(and(like(assets.mimeType, "video/%"), gte(assets.createdAt, depuis)));
+      videos
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .forEach((v) => prevoirVersionLegere(v.storagePath));
+    } catch (e) {
+      console.warn("[pilot] versions légères des vidéos", (e as Error).message);
+    }
+  }, 20_000);
+
   // Relevé Metricool : toutes les heures on regarde si le dernier date de
   // plus de 6 h. Sans clé enregistrée, rien ne part.
   const { syncIfStale, syncRecentPosts } = await import("@/lib/metricool");

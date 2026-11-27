@@ -392,6 +392,9 @@ export async function storeIncoming(input: IncomingFile, clientId: string): Prom
     // Le temporaire devient le fichier final : un déplacement sur le même
     // volume ne recopie rien, même pour plusieurs gigaoctets.
     await rename(tmpPath, path.join(MEDIA_ROOT, videoPath));
+    // Version légère pour l'écran, fabriquée en arrière-plan (lib/video-web).
+    // Import dynamique : video-web s'appuie lui-même sur ce module.
+    void import("@/lib/video-web").then((m) => m.prevoirVersionLegere(videoPath)).catch(() => {});
 
     settled = true;
     return {
@@ -468,7 +471,9 @@ export function absolutePath(storagePath: string): string {
 }
 
 export async function removeStored(storagePath: string): Promise<void> {
-  for (const p of [storagePath, thumbPathFor(storagePath), displayPathFor(storagePath)]) {
+  const base = storagePath.slice(0, -path.extname(storagePath).length);
+  // Les vidéos ont aussi leur version de lecture et leur couverture (lib/video-web).
+  for (const p of [storagePath, thumbPathFor(storagePath), displayPathFor(storagePath), `${base}.lecture.mp4`, `${base}.poster.jpg`]) {
     try {
       await unlink(absolutePath(p));
     } catch {

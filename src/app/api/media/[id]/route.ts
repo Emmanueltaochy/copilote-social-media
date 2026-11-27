@@ -4,6 +4,7 @@ import { db, assets, shootCrew } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { fileResponse } from "@/lib/serve-file";
 import { absolutePath, displayPathFor, thumbPathFor } from "@/lib/storage";
+import { lecturePathFor, posterPathFor, prevoirVersionLegere } from "@/lib/video-web";
 
 /**
  * Sert un média après contrôle d'accès.
@@ -44,6 +45,24 @@ export async function GET(
   // d'affichage (par défaut) et l'original, celui qui part à la publication.
   const format = new URL(request.url).searchParams.get("format");
   const isImage = asset.mimeType.startsWith("image/");
+
+  // Une vidéo : sa version légère pour l'écran (lib/video-web), l'original
+  // seulement au téléchargement. Tant que la version légère n'est pas prête,
+  // l'original est servi et la conversion est demandée.
+  if (!isImage && format !== "original") {
+    const derivee = format === "poster" ? posterPathFor(asset.storagePath) : lecturePathFor(asset.storagePath);
+    try {
+      const file = absolutePath(derivee);
+      const size = (await stat(file)).size;
+      return fileResponse(request, file, size, {
+        "Content-Type": format === "poster" ? "image/jpeg" : "video/mp4",
+        "Cache-Control": "private, max-age=3600",
+      });
+    } catch {
+      prevoirVersionLegere(asset.storagePath);
+      if (format === "poster") return new Response("Couverture en préparation", { status: 404 });
+    }
+  }
   const candidates =
     format === "original" || !isImage
       ? [asset.storagePath]

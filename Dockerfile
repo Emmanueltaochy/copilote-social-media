@@ -29,6 +29,9 @@ ENV HOSTNAME=0.0.0.0
 
 # L'app tourne sans privilèges : si quelque chose sort du conteneur, ce n'est
 # pas root qui sort avec.
+# ffmpeg : versions légères des vidéos pour l'écran (src/lib/video-web.ts).
+RUN apk add --no-cache ffmpeg
+
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs
 
