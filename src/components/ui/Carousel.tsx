@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { VideoMedia } from "./Cover";
 import { cn } from "@/lib/cn";
@@ -24,10 +25,17 @@ export function Carousel({
   slides,
   ratio = "4/5",
   className,
+  href,
 }: {
   slides: Slide[];
   ratio?: "4/5" | "1/1";
   className?: string;
+  /**
+   * Ouvre le contenu en grand quand on touche l'image. Les flèches restent
+   * au-dessus du lien : on peut toujours faire défiler les vues sans quitter
+   * la liste.
+   */
+  href?: string;
 }) {
   const [index, setIndex] = useState(0);
   if (slides.length === 0) return null;
@@ -62,6 +70,10 @@ export function Carousel({
             unoptimized
           />
         )}
+
+        {href && !current.mimeType.startsWith("video/") ? (
+          <Link href={href} aria-label="Voir le contenu en grand" className="absolute inset-0 block" />
+        ) : null}
 
         {slides.length > 1 ? (
           <>

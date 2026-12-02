@@ -1,4 +1,5 @@
-import { and, desc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { db, contents } from "@/db";
 import { Card } from "@/components/ui/Card";
 import { CONTENT_KIND } from "@/data/content";
@@ -7,6 +8,8 @@ import { livrablesDuClient } from "@/db/web-queries";
 import { contextePortail } from "@/lib/portail";
 import { ValidationCard } from "../ValidationCard";
 import { LivrableClient } from "../EspaceWeb";
+import { OubliDerniereMinute } from "../OubliDerniereMinute";
+import { Cover } from "@/components/ui/Cover";
 
 export const dynamic = "force-dynamic";
 
@@ -21,20 +24,27 @@ export const dynamic = "force-dynamic";
 export default async function ValiderPage() {
   const { client, config } = await contextePortail();
 
-  const [waiting, livrables] = await Promise.all([
+  const [waiting, livrables, valides] = await Promise.all([
     db
       .select({ content: contents })
       .from(contents)
       .where(and(eq(contents.clientId, client.id), eq(contents.status, "validation")))
       .orderBy(desc(contents.submittedAt)),
     livrablesDuClient(client.id),
+    // Validés, pas encore en ligne : c'est là qu'un oubli se rattrape encore.
+    db
+      .select({ content: contents })
+      .from(contents)
+      .where(and(eq(contents.clientId, client.id), eq(contents.status, "pret"), isNull(contents.publishedAt)))
+      .orderBy(asc(contents.scheduledAt))
+      .limit(30),
   ]);
 
   const enAttente = livrables.filter((l) => l.livrable.status === "en_attente");
   const traités = livrables.filter((l) => l.livrable.status !== "en_attente");
 
   // Le visuel de ce qui attend une réponse : on ne valide pas un titre.
-  const ids = waiting.map((w) => w.content.id);
+  const ids = [...waiting, ...valides].map((w) => w.content.id);
   const [covers, slides, links] = await Promise.all([
     coversFor(ids),
     slidesFor(ids),
@@ -116,6 +126,45 @@ export default async function ValiderPage() {
               />
             ))}
           </div>
+        </Card>
+      ) : null}
+
+      {valides.length > 0 ? (
+        <Card>
+          <div className="flex flex-col gap-1 border-b border-line px-6 py-5">
+            <span className="text-title font-semibold">Validés, pas encore publiés</span>
+            <span className="text-base text-ink-3">
+              Un oubli de dernière minute ? Signalez-le ici avant la publication.
+            </span>
+          </div>
+          {valides.map(({ content }) => (
+            <div key={content.id} className="flex gap-4 border-b border-line px-4 py-4 last:border-b-0 sm:px-6">
+              <Link
+                href={`/portail/contenu/${content.id}`}
+                aria-label={`Voir « ${content.title} »`}
+                className="w-[72px] flex-none no-underline hover:no-underline"
+              >
+                <Cover asset={covers.get(content.id)} ratio="4/5" sizes="72px" className="w-full" label="Visuel" />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <span className="flex min-w-0 flex-col">
+                  <span className="eyebrow text-ink-3">{CONTENT_KIND[content.kind] ?? content.kind}</span>
+                  <Link
+                    href={`/portail/contenu/${content.id}`}
+                    className="clip text-lead font-semibold text-ink no-underline hover:underline"
+                  >
+                    {content.title}
+                  </Link>
+                  <span className="text-small text-ink-3">
+                    {content.scheduledAt
+                      ? `Prévu le ${content.scheduledAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" })}`
+                      : "Date à définir"}
+                  </span>
+                </span>
+                <OubliDerniereMinute id={content.id} compact />
+              </div>
+            </div>
+          ))}
         </Card>
       ) : null}
 

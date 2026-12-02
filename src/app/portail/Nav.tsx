@@ -14,6 +14,8 @@ const ONGLETS: { href: string; label: string; icon: IconName; cle?: "aValider" |
   // beaucoup d'onglets sur téléphone (audit P3), on n'en ajoute pas un vide.
   { href: "/portail/tournages", label: "Tournages", icon: "camera", cle: "tournages" },
   { href: "/portail/statistiques", label: "Statistiques", icon: "chart" },
+  // Le mur partagé : une idée de post se note dès qu'elle vient.
+  { href: "/portail/idees", label: "Idées", icon: "sparkles" },
   { href: "/portail/medias", label: "Médias", icon: "image" },
   { href: "/portail/documents", label: "Documents", icon: "layers" },
   { href: "/portail/devis", label: "Devis", icon: "message" },

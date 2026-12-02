@@ -39,9 +39,9 @@ export function ValidationCard({
           qu'on approuve : un cadrage ou une faute de date se repèrent à cette
           échelle, pas sur une vignette. */}
       {slides.length > 1 ? (
-        // Le carrousel garde ses flèches : l'envelopper d'un lien rendrait le
-        // défilement impossible au doigt. On passe par le titre pour ouvrir.
-        <Carousel slides={slides} className="w-full sm:w-[180px] sm:flex-none" />
+        // Le carrousel garde ses flèches, posées au-dessus du lien : toucher
+        // l'image ouvre le contenu en grand, les flèches font défiler les vues.
+        <Carousel slides={slides} href={`/portail/contenu/${id}`} className="w-full sm:w-[180px] sm:flex-none" />
       ) : !cover && links.length > 0 ? (
         // Rien n'est hébergé ici, mais le contenu existe : une vidéo trop
         // lourde reste sur un Drive. Le cadre gris « visuel à venir » ferait

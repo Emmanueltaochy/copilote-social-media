@@ -2042,3 +2042,35 @@ export type Releve = typeof releves.$inferSelect;
 export type ShootVideo = typeof shootVideos.$inferSelect;
 export type ShootVideoComment = typeof shootVideoComments.$inferSelect;
 export type ShootVideoNote = typeof shootVideoNotes.$inferSelect;
+
+/* ------------------------------------------------------------ boîte à idées -- */
+
+/**
+ * La boîte à idées du portail : un mur partagé entre le client et l'agence.
+ *
+ * Une idée de post arrive rarement au bon moment — en caisse, dans la voiture,
+ * pendant une réunion. Avant, elle finissait dans un WhatsApp et se perdait.
+ * Ici, n'importe qui du client ou de l'agence la note, tout le monde la voit,
+ * et l'équipe peut la marquer « retenue » ou « réalisée ».
+ */
+export const clientIdeas = pgTable(
+  "client_ideas",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    /** Le nom affiché, gardé même si le compte disparaît. */
+    authorName: text("author_name").notNull(),
+    /** Vrai quand l'idée vient de l'agence (affichée « Équipe »). */
+    fromAgency: boolean("from_agency").notNull().default(false),
+    body: text("body").notNull(),
+    /** « nouvelle », « retenue » ou « realisee ». */
+    status: text("status").notNull().default("nouvelle"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("client_ideas_client_idx").on(t.clientId)],
+);
+
+export type ClientIdea = typeof clientIdeas.$inferSelect;

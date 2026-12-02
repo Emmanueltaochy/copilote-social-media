@@ -10,6 +10,7 @@ import { CONTENT_KIND, CONTENT_STATUS, networksLabel } from "@/data/content";
 import { coversFor, linksFor, slidesFor } from "@/db/queries";
 import { contextePortail } from "@/lib/portail";
 import { ActionsValidation } from "../../ActionsValidation";
+import { OubliDerniereMinute } from "../../OubliDerniereMinute";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function ContenuPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ depuis?: string; mois?: string }>;
+  searchParams: Promise<{ depuis?: string; mois?: string; oubli?: string }>;
 }) {
   const { client } = await contextePortail();
   const { id } = await params;
@@ -92,6 +93,16 @@ export default async function ContenuPage({
             : ""}
         </span>
       </div>
+
+      {sp.oubli ? (
+        <p className="rounded-control border border-ok bg-ok-bg px-4 py-3 text-base text-ok">
+          {sp.oubli === "urgent"
+            ? "C'est noté. L'équipe est prévenue en urgence pour bloquer la publication et corriger le contenu."
+            : sp.oubli === "pause"
+              ? "C'est noté : la publication est mise en pause. Nous corrigeons et vous renvoyons le contenu à valider."
+              : "C'est noté : nous corrigeons et vous renvoyons le contenu à valider."}
+        </p>
+      ) : null}
 
       {/* Le visuel occupe la largeur de lecture, borné pour rester entier à
           l'écran : un post qu'il faut faire défiler pour voir en entier ne se
@@ -179,6 +190,19 @@ export default async function ContenuPage({
         >
           Voir la publication ↗
         </a>
+      ) : null}
+
+      {/* Déjà validé mais pas encore en ligne : une erreur repérée après coup
+          se rattrape ici, sans passer par WhatsApp. */}
+      {c.status === "pret" && !c.publishedAt ? (
+        <Card className="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <span className="text-title font-semibold">Vous avez validé ce contenu</span>
+          <p className="text-base text-ink-2">
+            Une erreur repérée après coup (un prix, une date, un mot) ? Signalez-la avant la
+            publication : nous la mettons en pause et corrigeons.
+          </p>
+          <OubliDerniereMinute id={c.id} />
+        </Card>
       ) : null}
     </div>
   );

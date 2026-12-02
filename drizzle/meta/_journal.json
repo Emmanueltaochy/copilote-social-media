@@ -253,6 +253,13 @@
       "when": 1795153105566,
       "tag": "0035_revenu_mensuel",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796201736872,
+      "tag": "0036_idees_clients",
+      "breakpoints": true
     }
   ]
 }
