@@ -11,6 +11,7 @@ import {
   briefFields,
   briefs,
   clients,
+  comments,
   contacts,
   contents,
   contentVersions,
@@ -716,6 +717,83 @@ const TOOLS: ToolDef[] = [
       await db.update(contents).set({ updatedAt: new Date() }).where(eq(contents.id, contenu_id));
       ctx.log(`Média retiré de « ${c.title} »`, `/contenu/${contenu_id}`);
       return { ok: true };
+    },
+  },
+  {
+    name: "retours_clients",
+    description:
+      "Les retours laissés par le client dans son portail (demandes de modification, messages sur un contenu) : id du retour, contenu concerné, texte exact, date, vue du carrousel visée (slide, 1 = première) s'il en a choisi une, et suivi. Par défaut, seulement les retours « ouvert ». Utilise marquer_retour pour indiquer ce que tu as fait.",
+    schema: z.object({
+      client_id: z.string(),
+      depuis: z.string().optional().describe("Date AAAA-MM-JJ : seulement les retours à partir de ce jour"),
+      statut: z.enum(["ouvert", "en_cours", "traite", "tous"]).optional(),
+    }),
+    roles: ["community_manager"],
+    run: async ({ client_id, depuis, statut }: { client_id: string; depuis?: string; statut?: string }) => {
+      const conds = [eq(contents.clientId, client_id), eq(users.role, "client")];
+      const st = statut ?? "ouvert";
+      if (st !== "tous") conds.push(eq(comments.status, st));
+      if (depuis) {
+        const d = new Date(`${depuis}T00:00:00+04:00`);
+        if (Number.isNaN(d.getTime())) throw new Error("Date « depuis » invalide : format AAAA-MM-JJ.");
+        conds.push(gte(comments.createdAt, d));
+      }
+      const rows = await db
+        .select({ r: comments, auteur: users.name, contenuTitre: contents.title, contenuStatut: contents.status, contenuType: contents.kind })
+        .from(comments)
+        .innerJoin(users, eq(users.id, comments.authorId))
+        .innerJoin(contents, eq(contents.id, comments.contentId))
+        .where(and(...conds))
+        .orderBy(asc(comments.createdAt))
+        .limit(100);
+      const quand = (d: Date | null) =>
+        d ? d.toLocaleString("fr-FR", { timeZone: "Indian/Reunion", dateStyle: "short", timeStyle: "short" }) : null;
+      return rows.map(({ r, auteur, contenuTitre, contenuStatut, contenuType }) => ({
+        retour_id: r.id,
+        contenu_id: r.contentId,
+        contenu: contenuTitre,
+        type_contenu: contenuType,
+        statut_contenu: contenuStatut,
+        auteur,
+        texte: r.body,
+        date: quand(r.createdAt),
+        slide: r.slide ?? undefined,
+        statut: r.status,
+        note: r.handledNote ?? undefined,
+        traite_le: quand(r.handledAt) ?? undefined,
+        pieces_jointes: [] as string[],
+      }));
+    },
+  },
+  {
+    name: "marquer_retour",
+    description:
+      "Indique où en est un retour client (« en_cours » ou « traite ») avec une note sur ce que tu as fait, pour ne pas le traiter deux fois. La note reste interne : le client ne la voit pas.",
+    schema: z.object({ retour_id: z.string(), statut: z.enum(["en_cours", "traite"]), note: z.string().optional() }),
+    roles: ["community_manager"],
+    run: async ({ retour_id, statut, note }: { retour_id: string; statut: "en_cours" | "traite"; note?: string }, ctx: ToolCtx) => {
+      const [row] = await db
+        .select({ r: comments, role: users.role, titre: contents.title, clientId: contents.clientId })
+        .from(comments)
+        .innerJoin(contents, eq(contents.id, comments.contentId))
+        .leftJoin(users, eq(users.id, comments.authorId))
+        .where(eq(comments.id, retour_id))
+        .limit(1);
+      if (!row) throw new Error("Retour introuvable : utilise retours_clients pour avoir son identifiant.");
+      if (row.role !== "client") throw new Error("Ce message vient de l'agence, pas du client : rien à marquer.");
+      await db
+        .update(comments)
+        .set({
+          status: statut,
+          handledNote: note?.trim() || row.r.handledNote,
+          handledAt: new Date(),
+          handledById: ctx.userId,
+          resolvedAt: statut === "traite" ? new Date() : null,
+        })
+        .where(eq(comments.id, retour_id));
+      await journal(ctx, row.clientId, `Retour client ${statut === "traite" ? "traité" : "pris en charge"} sur « ${row.titre} »${note ? ` · ${note}` : ""}`, row.r.contentId);
+      ctx.log(`Retour ${statut === "traite" ? "traité" : "en cours"} : « ${row.titre} »`, `/contenu/${row.r.contentId}`);
+      return { ok: true, retour_id, statut };
     },
   },
   {

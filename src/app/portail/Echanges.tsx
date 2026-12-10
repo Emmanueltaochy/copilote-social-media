@@ -11,6 +11,8 @@ export type Message = {
   /** Le message vient du client (affiché à droite), sinon de l'agence. */
   duClient: boolean;
   quand: string;
+  /** Vue du carrousel visée, s'il y en a une. */
+  slide?: number | null;
 };
 
 /**
@@ -20,7 +22,18 @@ export type Message = {
  * modification, le client garde sous les yeux le post, sa remarque et nos
  * réponses, au lieu de voir le contenu disparaître de son portail.
  */
-export function Echanges({ id, messages, agence }: { id: string; messages: Message[]; agence: string }) {
+export function Echanges({
+  id,
+  messages,
+  agence,
+  vues = 0,
+}: {
+  id: string;
+  messages: Message[];
+  agence: string;
+  /** Nombre de vues du carrousel : au-delà d'une, le client peut viser la sienne. */
+  vues?: number;
+}) {
   const [state, action, pending] = useActionState<PortalFormState, FormData>(clientComment, {});
   const form = useRef<HTMLFormElement>(null);
 
@@ -43,6 +56,7 @@ export function Echanges({ id, messages, agence }: { id: string; messages: Messa
               >
                 <span className={`text-micro ${m.duClient ? "text-white/70" : "text-ink-3"}`}>
                   {m.duClient ? "Vous" : m.auteur || agence} · {m.quand}
+                  {m.slide ? ` · vue ${m.slide}` : ""}
                 </span>
                 <span className="whitespace-pre-wrap text-base leading-relaxed">{m.body}</span>
               </div>
@@ -63,6 +77,23 @@ export function Echanges({ id, messages, agence }: { id: string; messages: Messa
             className="w-full rounded-control border border-line bg-paper px-4 py-2 text-base outline-none focus:border-gold"
           />
         </label>
+        {vues > 1 ? (
+          <label className="flex items-center gap-2 text-base text-ink-2">
+            Concerne
+            <select
+              name="slide"
+              defaultValue=""
+              className="rounded-control border border-line bg-paper px-3 py-[6px] text-base outline-none focus:border-gold"
+            >
+              <option value="">tout le carrousel</option>
+              {Array.from({ length: vues }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  la vue {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <button
           type="submit"
           disabled={pending}

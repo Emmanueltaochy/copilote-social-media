@@ -72,6 +72,7 @@ export default async function ContenuPage({
     body: comment.body,
     auteur: authorRole === "client" ? (authorName ?? "Client") : (authorName ?? ""),
     duClient: authorRole === "client",
+    slide: comment.slide,
     quand: comment.createdAt.toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Indian/Reunion" }),
   }));
   // Renvoyé en fabrication après une demande de modification : le client doit
@@ -244,7 +245,7 @@ export default async function ContenuPage({
 
       <Card className="flex flex-col gap-3 px-4 py-4 sm:px-6">
         <span className="text-title font-semibold">Nos échanges sur ce contenu</span>
-        <Echanges id={c.id} messages={messages} agence={config.agencyName ?? "L'équipe"} />
+        <Echanges id={c.id} messages={messages} agence={config.agencyName ?? "L'équipe"} vues={vues.length} />
       </Card>
     </div>
   );

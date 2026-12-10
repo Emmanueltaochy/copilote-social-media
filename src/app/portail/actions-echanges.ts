@@ -39,7 +39,9 @@ export async function clientComment(
     .limit(1);
   if (!content) return { error: "Contenu introuvable." };
 
-  await db.insert(comments).values({ contentId: content.id, authorId: user.id, body });
+  const vue = Number(formData.get("slide") ?? "");
+  const slide = Number.isInteger(vue) && vue >= 1 && vue <= 50 ? vue : null;
+  await db.insert(comments).values({ contentId: content.id, authorId: user.id, body, slide });
 
   await db.insert(activity).values({
     clientId: content.clientId,

@@ -399,6 +399,17 @@ export const comments = pgTable(
     pinX: integer("pin_x"),
     pinY: integer("pin_y"),
     pinNumber: integer("pin_number"),
+    /** Vue du carrousel visée par le client (1 = première), s'il en a choisi une. */
+    slide: integer("slide"),
+    /**
+     * Suivi d'un retour client : « ouvert », « en_cours » ou « traite ».
+     * Sert à ne pas traiter deux fois la même remarque. Sans objet pour les
+     * messages de l'agence.
+     */
+    status: text("status").notNull().default("ouvert"),
+    handledNote: text("handled_note"),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    handledById: uuid("handled_by_id").references(() => users.id, { onDelete: "set null" }),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
