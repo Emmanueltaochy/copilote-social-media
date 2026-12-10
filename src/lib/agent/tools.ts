@@ -797,6 +797,36 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "supprimer_contenu",
+    description:
+      "Supprime un contenu du planning. Refusé s'il est déjà publié ou programmé chez Metricool. Les médias restent dans la bibliothèque du client ; la suppression est inscrite dans l'historique du client.",
+    schema: z.object({ contenu_id: z.string() }),
+    roles: ["community_manager"],
+    run: async ({ contenu_id }: { contenu_id: string }, ctx: ToolCtx) => {
+      const c = await contentOrThrow(contenu_id);
+      if (c.publishedAt || c.status === "publie") {
+        throw new Error(`« ${c.title} » est déjà publié : il ne se supprime pas d'ici.`);
+      }
+      if (c.metricoolState && ["programme", "partiel", "brouillon"].includes(c.metricoolState)) {
+        throw new Error(
+          `« ${c.title} » est programmé chez Metricool : annule d'abord la programmation dans Pilot (fiche du contenu), puis supprime-le.`,
+        );
+      }
+      const [m] = await db.select({ n: sql<number>`count(*)::int` }).from(assetUsages).where(eq(assetUsages.contentId, contenu_id));
+      // Seuls les liens vers les médias disparaissent avec le contenu : les
+      // fichiers restent dans la bibliothèque du client.
+      await db.delete(contents).where(eq(contents.id, contenu_id));
+      // L'historique propre au contenu part avec lui : la trace est donc posée
+      // au niveau du client, sans lien vers le contenu supprimé.
+      const quand = c.scheduledAt
+        ? ` (prévu le ${c.scheduledAt.toLocaleString("fr-FR", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" })})`
+        : "";
+      await journal(ctx, c.clientId, `Contenu supprimé : « ${c.title} »${quand}, statut ${c.status}`);
+      ctx.log(`Contenu supprimé : « ${c.title} »`);
+      return { ok: true, supprime: c.title, medias_conserves: m?.n ?? 0 };
+    },
+  },
+  {
     name: "envoyer_en_validation",
     description:
       "Le contenu est prêt (légende + média + date) : pour un client « validation », il part dans son portail pour accord (le client est prévenu) ; pour un client « confiance », il passe directement « prêt ».",
