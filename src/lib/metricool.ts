@@ -531,6 +531,13 @@ export async function audienceAvailable(since: Date) {
 
 export { SCHEDULABLE } from "@/lib/publication";
 
+/** Titre TikTok : celui du contenu, sinon la première ligne du texte (90 caractères au plus). */
+function tiktokTitle(title: string | undefined, text: string): string {
+  const base = (title?.trim() || text.split("\n").find((l) => l.trim())?.trim() || "Publication").replace(/\s+/g, " ");
+  const chars = Array.from(base);
+  return chars.length <= 90 ? base : chars.slice(0, 89).join("").trimEnd() + "…";
+}
+
 export async function schedulePost(input: {
   brandId: string;
   timezone: string;
@@ -541,6 +548,8 @@ export async function schedulePost(input: {
   mediaUrls: string[];
   kind: string;
   draft: boolean;
+  /** Titre du contenu : TikTok refuse une publication sans titre. */
+  title?: string;
 }) {
   const cfg = await metricoolConfig();
   if (!cfg)
@@ -590,6 +599,15 @@ export async function schedulePost(input: {
       ? {
           facebookData: {
             type: input.kind === "story" ? "STORY" : isVideo ? "REEL" : "POST",
+          },
+        }
+      : {}),
+    // TikTok refuse une publication sans titre ni confidentialité explicite.
+    ...(input.networks.includes("tiktok")
+      ? {
+          tiktokData: {
+            title: tiktokTitle(input.title, input.text),
+            privacyOption: "PUBLIC_TO_EVERYONE",
           },
         }
       : {}),

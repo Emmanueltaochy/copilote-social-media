@@ -133,6 +133,7 @@ export async function scheduleContent(id: string, actor: Actor, opts: { now?: bo
       mediaUrls,
       kind: content.kind,
       draft,
+      title: content.title ?? undefined,
     });
 
     const sentAt = new Date();
