@@ -176,7 +176,7 @@ export async function clientRequestChange(
   });
 
   refresh(content.id);
-  return { ok: "C'est noté, nous reprenons ce contenu." };
+  return { ok: "C'est noté, nous reprenons ce contenu. Il reste visible dans « En cours de modification », avec nos échanges." };
 }
 
 /**

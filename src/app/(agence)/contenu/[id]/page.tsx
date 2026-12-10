@@ -394,7 +394,7 @@ export default async function ContenuPage({ params }: { params: Promise<{ id: st
 
         <div className="flex min-w-0 flex-col gap-4">
           <Card>
-            <CardHead title="Commentaires" meta={`${thread.length}`} />
+            <CardHead title="Échanges avec le client" meta={`${thread.length}`} />
             {thread.map(({ comment, authorName, authorInitials }) => (
               <div key={comment.id} className="flex gap-[9px] border-b border-line px-[14px] py-[10px]">
                 <Avatar initials={authorInitials ?? "?"} size={22} />
@@ -418,7 +418,7 @@ export default async function ContenuPage({ params }: { params: Promise<{ id: st
                 name="body"
                 rows={2}
                 required
-                placeholder="Ajouter un commentaire…"
+                placeholder="Message visible par le client dans son portail…"
                 className="rounded-control border border-line bg-paper px-3 py-2 text-base outline-none focus:border-gold"
               />
               <button

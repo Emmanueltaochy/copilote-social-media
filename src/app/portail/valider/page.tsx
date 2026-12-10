@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { db, contents } from "@/db";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { db, contents, contentVersions } from "@/db";
 import { Card } from "@/components/ui/Card";
 import { CONTENT_KIND } from "@/data/content";
 import { coversFor, linksFor, slidesFor } from "@/db/queries";
@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 export default async function ValiderPage() {
   const { client, config } = await contextePortail();
 
-  const [waiting, livrables, valides] = await Promise.all([
+  const [waiting, livrables, valides, enReprise] = await Promise.all([
     db
       .select({ content: contents })
       .from(contents)
@@ -38,20 +38,41 @@ export default async function ValiderPage() {
       .where(and(eq(contents.clientId, client.id), eq(contents.status, "pret"), isNull(contents.publishedAt)))
       .orderBy(asc(contents.scheduledAt))
       .limit(30),
+    // Renvoyés en fabrication après une demande de modification : le client
+    // doit continuer à les voir, avec la conversation, jusqu'au retour.
+    db
+      .select({ content: contents })
+      .from(contents)
+      .where(
+        and(
+          eq(contents.clientId, client.id),
+          isNull(contents.publishedAt),
+          notInArray(contents.status, ["validation", "pret", "publie", "manque"]),
+          inArray(
+            contents.id,
+            db
+              .select({ id: contentVersions.contentId })
+              .from(contentVersions)
+              .where(isNotNull(contentVersions.rejectedAt)),
+          ),
+        ),
+      )
+      .orderBy(desc(contents.updatedAt))
+      .limit(30),
   ]);
 
   const enAttente = livrables.filter((l) => l.livrable.status === "en_attente");
   const traités = livrables.filter((l) => l.livrable.status !== "en_attente");
 
   // Le visuel de ce qui attend une réponse : on ne valide pas un titre.
-  const ids = [...waiting, ...valides].map((w) => w.content.id);
+  const ids = [...waiting, ...valides, ...enReprise].map((w) => w.content.id);
   const [covers, slides, links] = await Promise.all([
     coversFor(ids),
     slidesFor(ids),
     linksFor(ids),
   ]);
 
-  const rien = waiting.length === 0 && enAttente.length === 0;
+  const rien = waiting.length === 0 && enAttente.length === 0 && enReprise.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -100,7 +121,8 @@ export default async function ValiderPage() {
           ))}
           <p className="px-6 py-4 text-base text-ink-3">
             Une validation programme la publication. Une demande de modification renvoie le
-            contenu en fabrication avec votre remarque.
+            contenu en fabrication avec votre remarque : il reste visible plus bas, dans « En cours
+            de modification », avec nos échanges.
           </p>
         </Card>
       ) : null}
@@ -126,6 +148,34 @@ export default async function ValiderPage() {
               />
             ))}
           </div>
+        </Card>
+      ) : null}
+
+      {enReprise.length > 0 ? (
+        <Card>
+          <div className="flex flex-col gap-1 border-b border-line px-6 py-5">
+            <span className="text-title font-semibold">En cours de modification</span>
+            <span className="text-base text-ink-3">
+              Vous avez demandé une modification : nous corrigeons et vous les renvoyons à valider.
+              Ouvrez un contenu pour revoir le post et nos échanges.
+            </span>
+          </div>
+          {enReprise.map(({ content }) => (
+            <Link
+              key={content.id}
+              href={`/portail/contenu/${content.id}`}
+              className="flex gap-4 border-b border-line px-4 py-4 no-underline last:border-b-0 hover:bg-canvas hover:no-underline sm:px-6"
+            >
+              <Cover asset={covers.get(content.id)} ratio="4/5" sizes="72px" className="w-[72px] flex-none" label="Visuel" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="eyebrow text-ink-3">{CONTENT_KIND[content.kind] ?? content.kind}</span>
+                <span className="clip text-lead font-semibold text-ink">{content.title}</span>
+                <span className="text-small text-ink-3">
+                  Modification en cours · voir le post et nos échanges →
+                </span>
+              </span>
+            </Link>
+          ))}
         </Card>
       ) : null}
 

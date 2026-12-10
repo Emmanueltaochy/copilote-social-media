@@ -405,7 +405,26 @@ export async function addComment(formData: FormData): Promise<void> {
   const body = String(formData.get("body") ?? "").trim();
   if (!id || !body) return;
   await db.insert(comments).values({ contentId: id, authorId: user.id, body });
+  // Le fil est partagé avec le client dans son portail : il est prévenu de la
+  // réponse, sinon il ne reviendrait pas la lire.
+  const [c] = await db
+    .select({ clientId: contents.clientId, title: contents.title })
+    .from(contents)
+    .where(eq(contents.id, id))
+    .limit(1);
+  if (c?.clientId) {
+    await notify({
+      kind: "message",
+      title: `Nouveau message sur « ${c.title} »`,
+      body: `${user.name} vous a répondu :\n\n« ${body} »`,
+      href: `/portail/contenu/${id}`,
+      clientId: c.clientId,
+      contentId: id,
+      audience: "client",
+    }).catch(() => null);
+  }
   revalidatePath(`/contenu/${id}`);
+  revalidatePath(`/portail/contenu/${id}`);
 }
 
 export async function deleteContent(formData: FormData): Promise<void> {

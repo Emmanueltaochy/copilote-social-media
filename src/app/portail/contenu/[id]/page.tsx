@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
-import { contents, db } from "@/db";
+import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { comments, contents, contentVersions, db, users } from "@/db";
 import { Card } from "@/components/ui/Card";
 import { Carousel } from "@/components/ui/Carousel";
 import { Cover } from "@/components/ui/Cover";
@@ -11,6 +11,7 @@ import { coversFor, linksFor, slidesFor } from "@/db/queries";
 import { contextePortail } from "@/lib/portail";
 import { ActionsValidation } from "../../ActionsValidation";
 import { OubliDerniereMinute } from "../../OubliDerniereMinute";
+import { Echanges, type Message } from "../../Echanges";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function ContenuPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ depuis?: string; mois?: string; oubli?: string }>;
 }) {
-  const { client } = await contextePortail();
+  const { client, config } = await contextePortail();
   const { id } = await params;
   const sp = await searchParams;
 
@@ -47,11 +48,36 @@ export default async function ContenuPage({
   if (!ligne) notFound();
   const c = ligne.content;
 
-  const [covers, slides, links] = await Promise.all([
+  const [covers, slides, links, fil, [derniereDemande]] = await Promise.all([
     coversFor([c.id]),
     slidesFor([c.id]),
     linksFor([c.id]),
+    // Le fil d'échanges client ↔ agence, toujours visible : une demande de
+    // modification ne doit pas faire disparaître la conversation.
+    db
+      .select({ comment: comments, authorName: users.name, authorRole: users.role })
+      .from(comments)
+      .leftJoin(users, eq(users.id, comments.authorId))
+      .where(eq(comments.contentId, c.id))
+      .orderBy(asc(comments.createdAt)),
+    db
+      .select({ rejectedAt: contentVersions.rejectedAt })
+      .from(contentVersions)
+      .where(and(eq(contentVersions.contentId, c.id), isNotNull(contentVersions.rejectedAt)))
+      .orderBy(desc(contentVersions.rejectedAt))
+      .limit(1),
   ]);
+  const messages: Message[] = fil.map(({ comment, authorName, authorRole }) => ({
+    id: comment.id,
+    body: comment.body,
+    auteur: authorRole === "client" ? (authorName ?? "Client") : (authorName ?? ""),
+    duClient: authorRole === "client",
+    quand: comment.createdAt.toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Indian/Reunion" }),
+  }));
+  // Renvoyé en fabrication après une demande de modification : le client doit
+  // le savoir, et non croire que son post a disparu.
+  const enReprise =
+    !!derniereDemande && !c.publishedAt && !["validation", "pret", "publie"].includes(c.status);
   const cover = covers.get(c.id);
   const vues = slides.get(c.id) ?? [];
   const liens = links.get(c.id) ?? [];
@@ -76,7 +102,7 @@ export default async function ContenuPage({
           ← {retour.label}
         </Link>
         <span className="flex-1" />
-        <StatusPill tone={statut.tone}>{statut.label}</StatusPill>
+        <StatusPill tone={enReprise ? "warn" : statut.tone}>{enReprise ? "Modification en cours" : statut.label}</StatusPill>
       </div>
 
       <div className="flex flex-col gap-[2px]">
@@ -93,6 +119,17 @@ export default async function ContenuPage({
             : ""}
         </span>
       </div>
+
+      {enReprise ? (
+        <p className="rounded-control border border-line bg-canvas px-4 py-3 text-base text-ink-2">
+          Vous avez demandé une modification
+          {derniereDemande?.rejectedAt
+            ? ` le ${derniereDemande.rejectedAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`
+            : ""}
+          . Nous corrigeons ce contenu et vous le renvoyons à valider. En attendant, voici la version
+          que vous avez vue, et nos échanges en bas de page.
+        </p>
+      ) : null}
 
       {sp.oubli ? (
         <p className="rounded-control border border-ok bg-ok-bg px-4 py-3 text-base text-ok">
@@ -204,6 +241,11 @@ export default async function ContenuPage({
           <OubliDerniereMinute id={c.id} />
         </Card>
       ) : null}
+
+      <Card className="flex flex-col gap-3 px-4 py-4 sm:px-6">
+        <span className="text-title font-semibold">Nos échanges sur ce contenu</span>
+        <Echanges id={c.id} messages={messages} agence={config.agencyName ?? "L'équipe"} />
+      </Card>
     </div>
   );
 }
