@@ -7,13 +7,17 @@ export function Card({
   children,
   className,
   padded = false,
+  id,
 }: {
   children: ReactNode;
   className?: string;
   padded?: boolean;
+  /** Ancre, pour un lien interne vers ce bloc. */
+  id?: string;
 }) {
   return (
     <section
+      id={id}
       className={cn(
         "flex-none overflow-hidden rounded-[26px] border border-line bg-paper shadow-soft",
         padded && "p-5",

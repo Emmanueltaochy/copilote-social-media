@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 
 const ONGLETS: { href: string; label: string; icon: IconName; cle?: "aValider" | "factures" | "projets" | "tournages" }[] = [
   { href: "/portail", label: "Accueil", icon: "home" },
-  { href: "/portail/valider", label: "À valider", icon: "check", cle: "aValider" },
+  { href: "/portail/valider", label: "À valider / Modifications", icon: "check", cle: "aValider" },
   // Juste après « À valider » : ce qu'on valide, on veut ensuite le voir partir.
   { href: "/portail/calendrier", label: "Calendrier", icon: "calendar" },
   // Seulement quand un tournage a été publié au client : la barre a déjà
