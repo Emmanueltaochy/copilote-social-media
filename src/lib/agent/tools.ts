@@ -642,6 +642,83 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "medias_du_contenu",
+    description: "Les médias déjà joints à un contenu, dans l'ordre du carrousel (position 0 = image de couverture), avec leur identifiant.",
+    schema: z.object({ contenu_id: z.string() }),
+    roles: ["community_manager"],
+    run: async ({ contenu_id }: { contenu_id: string }) => {
+      await contentOrThrow(contenu_id);
+      const rows = await db
+        .select({ media_id: assets.id, nom: assets.filename, type: assets.mimeType, position: assetUsages.position })
+        .from(assetUsages)
+        .innerJoin(assets, eq(assets.id, assetUsages.assetId))
+        .where(eq(assetUsages.contentId, contenu_id))
+        .orderBy(assetUsages.position);
+      return rows;
+    },
+  },
+  {
+    name: "remplacer_media",
+    description:
+      "Remplace un média joint à un contenu par un autre de la bibliothèque, à la même place dans le carrousel. Sans ancien_media_id : remplace le seul média joint (refusé s'il y en a plusieurs : utilise medias_du_contenu). Le média retiré reste dans la bibliothèque.",
+    schema: z.object({ contenu_id: z.string(), nouveau_media_id: z.string(), ancien_media_id: z.string().optional() }),
+    roles: ["community_manager"],
+    run: async (
+      { contenu_id, nouveau_media_id, ancien_media_id }: { contenu_id: string; nouveau_media_id: string; ancien_media_id?: string },
+      ctx: ToolCtx,
+    ) => {
+      const c = await contentOrThrow(contenu_id);
+      const [nouveau] = await db.select({ id: assets.id, clientId: assets.clientId }).from(assets).where(eq(assets.id, nouveau_media_id)).limit(1);
+      if (!nouveau) throw new Error("Nouveau média introuvable : vérifie l'identifiant avec lister_medias.");
+      if (nouveau.clientId && nouveau.clientId !== c.clientId) throw new Error("Ce média appartient à un autre client.");
+      const joints = await db
+        .select({ assetId: assetUsages.assetId, position: assetUsages.position })
+        .from(assetUsages)
+        .where(eq(assetUsages.contentId, contenu_id))
+        .orderBy(assetUsages.position);
+      let cible = ancien_media_id ? joints.find((j) => j.assetId === ancien_media_id) : undefined;
+      if (ancien_media_id && !cible) throw new Error("L'ancien média n'est pas joint à ce contenu (voir medias_du_contenu).");
+      if (!ancien_media_id) {
+        if (joints.length > 1) throw new Error(`Ce contenu a ${joints.length} médias : précise ancien_media_id (voir medias_du_contenu).`);
+        cible = joints[0];
+      }
+      if (cible?.assetId === nouveau_media_id) return { ok: true, message: "C'est déjà ce média." };
+      if (cible) {
+        await db.delete(assetUsages).where(and(eq(assetUsages.contentId, contenu_id), eq(assetUsages.assetId, cible.assetId)));
+      }
+      // Déjà joint ailleurs dans le carrousel : on le déplace à la place de l'ancien.
+      await db.delete(assetUsages).where(and(eq(assetUsages.contentId, contenu_id), eq(assetUsages.assetId, nouveau_media_id)));
+      await db.insert(assetUsages).values({ contentId: contenu_id, assetId: nouveau_media_id, position: cible?.position ?? 0 });
+      await db.update(contents).set({ updatedAt: new Date() }).where(eq(contents.id, contenu_id));
+      await journal(ctx, c.clientId, `Média remplacé sur « ${c.title} »`, contenu_id);
+      ctx.log(`Média remplacé sur « ${c.title} »`, `/contenu/${contenu_id}`);
+      const programme = c.metricoolState === "programme" || c.metricoolState === "partiel";
+      return {
+        ok: true,
+        attention: programme
+          ? "Ce contenu est déjà programmé chez Metricool avec l'ancien visuel : reprogramme-le (programmer_publication) pour que le nouveau parte."
+          : undefined,
+      };
+    },
+  },
+  {
+    name: "retirer_media",
+    description: "Retire un média d'un contenu (le média reste dans la bibliothèque).",
+    schema: z.object({ contenu_id: z.string(), media_id: z.string() }),
+    roles: ["community_manager"],
+    run: async ({ contenu_id, media_id }: { contenu_id: string; media_id: string }, ctx: ToolCtx) => {
+      const c = await contentOrThrow(contenu_id);
+      const r = await db
+        .delete(assetUsages)
+        .where(and(eq(assetUsages.contentId, contenu_id), eq(assetUsages.assetId, media_id)))
+        .returning({ id: assetUsages.assetId });
+      if (!r.length) throw new Error("Ce média n'est pas joint à ce contenu (voir medias_du_contenu).");
+      await db.update(contents).set({ updatedAt: new Date() }).where(eq(contents.id, contenu_id));
+      ctx.log(`Média retiré de « ${c.title} »`, `/contenu/${contenu_id}`);
+      return { ok: true };
+    },
+  },
+  {
     name: "envoyer_en_validation",
     description:
       "Le contenu est prêt (légende + média + date) : pour un client « validation », il part dans son portail pour accord (le client est prévenu) ; pour un client « confiance », il passe directement « prêt ».",
