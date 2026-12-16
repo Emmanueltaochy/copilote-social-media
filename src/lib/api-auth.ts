@@ -28,9 +28,15 @@ export const API_KEY_PREFIX = "tpk_";
  * ventes dans l'annuaire. Une clé d'import ne lit rien du pipeline, et une clé
  * d'agent ne peut pas réécrire l'annuaire.
  */
-export type ApiScope = "pipeline:read" | "pipeline:write" | "annuaire:write";
+export type ApiScope = "pipeline:read" | "pipeline:write" | "annuaire:write" | "admin:prospection";
 
-export const API_SCOPES: ApiScope[] = ["pipeline:read", "pipeline:write", "annuaire:write"];
+/**
+ * « admin:prospection » : la clé de l'admin de taochyagency.com (onglet
+ * Prospection → « Réponses et devis »). Elle lit les e-mails reçus des
+ * prospects importés et crée, sur clic d'Emmanuel, client, devis et facture
+ * dans Abby. Elle ne lit rien d'autre (ni pipeline, ni clients du portail).
+ */
+export const API_SCOPES: ApiScope[] = ["pipeline:read", "pipeline:write", "annuaire:write", "admin:prospection"];
 
 export const isApiScope = (v: string): v is ApiScope => API_SCOPES.includes(v as ApiScope);
 
@@ -39,6 +45,7 @@ const CADENCE: Record<ApiScope, Cadence> = {
   "pipeline:read": "lecture",
   "pipeline:write": "ecriture",
   "annuaire:write": "ecriture",
+  "admin:prospection": "ecriture",
 };
 
 /* ------------------------------------------------------- authentification -- */

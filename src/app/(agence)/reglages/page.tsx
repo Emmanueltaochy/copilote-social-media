@@ -17,6 +17,7 @@ import { CleIntegration, ConnecteurClaude, OriginauxDrive, PublicationClients } 
 import { getSecret, secretStatus } from "@/lib/secrets";
 import { countLegacyDriveImages, driveAccountEmail } from "@/lib/drive";
 import { ImportProspects } from "./ImportProspects";
+import { CleAdminTaochy } from "./CleAdminTaochy";
 import { GmailReglages } from "./Gmail";
 import { etatGmail } from "@/lib/gmail";
 import { AgendaReglages, GoCardlessReglages, TrelloReglages, type EtatCommun } from "./Etape3";
@@ -77,13 +78,18 @@ export default async function ReglagesPage() {
       .where(eq(clients.active, true))
       .orderBy(asc(clients.name)),
   ]);
-  const [clesImport, imports] = await Promise.all([
+  const [clesImport, imports, clesAdmin] = await Promise.all([
     db
       .select({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt })
       .from(apiKeys)
       .where(and(isNull(apiKeys.revokedAt), sql`${apiKeys.scopes} ? 'annuaire:write'`))
       .orderBy(desc(apiKeys.createdAt)),
     etatImports(),
+    db
+      .select({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt })
+      .from(apiKeys)
+      .where(and(isNull(apiKeys.revokedAt), sql`${apiKeys.scopes} ? 'admin:prospection'`))
+      .orderBy(desc(apiKeys.createdAt)),
   ]);
   const [ai, abby, drive, mcp, driveEmail, stockV, imagesReduites, gmail] = await Promise.all([
     secretStatus("anthropic"),
@@ -227,6 +233,14 @@ export default async function ReglagesPage() {
               origine={process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "https://app.taochyagency.com"}
               cles={clesImport.map((c) => ({ id: c.id, name: c.name, prefix: c.prefix, createdAt: c.createdAt.toISOString(), lastUsedAt: c.lastUsedAt ? c.lastUsedAt.toISOString() : null }))}
               imports={imports}
+            />
+          </Card>
+
+          <Card>
+            <CardHead title="Admin taochyagency.com : réponses et devis" meta={clesAdmin.length ? "Clé active" : "Aucune clé"} />
+            <CleAdminTaochy
+              abby={abby.connected}
+              cles={clesAdmin.map((c) => ({ id: c.id, name: c.name, prefix: c.prefix, createdAt: c.createdAt.toISOString(), lastUsedAt: c.lastUsedAt ? c.lastUsedAt.toISOString() : null }))}
             />
           </Card>
 

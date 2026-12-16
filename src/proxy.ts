@@ -48,6 +48,9 @@ export function proxy(request: NextRequest) {
     pathname.startsWith("/api/agent") ||
     // Import de l'annuaire : même raison, la clé est vérifiée par withApiKey().
     pathname.startsWith("/api/annuaire/") ||
+    // Admin taochyagency.com (réponses et devis) : même raison, clé « admin:prospection » vérifiée par withApiKey().
+    pathname.startsWith("/api/facturation/") ||
+    pathname.startsWith("/api/prospection/") ||
     // Médias sur lien signé, pour Metricool : la route vérifie la signature.
     pathname.startsWith("/api/media-public") ||
     // Connecteur Claude.ai : le jeton secret de l'adresse est vérifié par la route.
