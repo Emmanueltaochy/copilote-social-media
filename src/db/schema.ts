@@ -2020,6 +2020,39 @@ export const gmailSync = pgTable("gmail_sync", {
 
 export type GmailSync = typeof gmailSync.$inferSelect;
 
+/**
+ * Les réponses des prospects de l'agent ventes reconnues au relevé Gmail
+ * (lib/reponses-prospects-regles.ts) : STOP, réponse d'une personne, absence,
+ * rebond. L'admin taochyagency.com les lit (route /api/prospection/reponses-auto,
+ * curseur `seq`) et bloque aussitôt l'adresse dans sa file d'envoi. Une ligne
+ * par message (Message-ID) : un second relevé ne double rien. Seul un extrait
+ * court est gardé, jamais le corps complet. Effacées après 120 jours.
+ */
+export const prospectReplies = pgTable(
+  "prospect_replies",
+  {
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    messageId: text("message_id").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    fromEmail: text("from_email").notNull(),
+    subject: text("subject").notNull(),
+    excerpt: text("excerpt"),
+    /** « stop », « reponse », « absence », « rebond ». */
+    kind: text("kind").notNull(),
+    reason: text("reason"),
+    /** Rebond : les adresses en échec. */
+    bounced: jsonb("bounced").$type<string[]>().notNull().default([]),
+    /** Les Message-ID auxquels il répond (In-Reply-To, References), sans chevrons. */
+    replyTo: jsonb("reply_to").$type<string[]>().notNull().default([]),
+    /** La fiche prospect de l'annuaire reconnue par l'adresse ou le domaine (id de prospects.json). */
+    prospectId: text("prospect_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("prospect_replies_message_key").on(t.messageId), index("prospect_replies_created_idx").on(t.createdAt)],
+);
+
+export type ProspectReply = typeof prospectReplies.$inferSelect;
+
 /* ---------------------------------- Trello, GoCardless, Agenda (étape 3) -- */
 
 /**

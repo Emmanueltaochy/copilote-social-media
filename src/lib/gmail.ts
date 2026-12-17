@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { ImapFlow, type FetchMessageObject, type MessageAddressObject, type MessageStructureObject } from "imapflow";
-import { ceMatinArchives, clients, contacts, db, directoryEntries, directoryEvents, gmailSync, users, type GmailSync } from "@/db";
+import { ceMatinArchives, clients, contacts, db, directoryEntries, directoryEvents, gmailSync, prospectReplies, users, type GmailSync } from "@/db";
 import { cleEmail } from "@/lib/annuaire";
 import {
   EN_TETES_UTILES,
@@ -21,6 +21,7 @@ import {
   sansChevrons,
   texteDuHtml,
 } from "@/lib/gmail-regles";
+import { classerReponse, extraitReponse } from "@/lib/reponses-prospects-regles";
 import { forgetSecret, getSecretChiffre, noterErreur, secretStatus, setSecretChiffre } from "@/lib/secrets";
 
 /*
@@ -242,7 +243,8 @@ export async function deconnecterGmail(effacerEmails: boolean) {
 
 /* ----------------------------------------------------- annuaire connu -- */
 
-type Cible = { entryId: string | null; clientId: string | null };
+/** prospectId : l'id de prospects.json quand la fiche vient de l'agent ventes (réponses des prospects, plus bas). */
+type Cible = { entryId: string | null; clientId: string | null; prospectId?: string | null };
 
 type Annuaire = {
   parAdresse: Map<string, Cible[]>;
@@ -283,7 +285,9 @@ const ajouter = (m: Map<string, Cible[]>, k: string, c: Cible) => {
  */
 async function annuaireConnu(compte: string): Promise<Annuaire> {
   const [fiches, contactsClients, comptesPortail, internes] = await Promise.all([
-    db.select({ id: directoryEntries.id, clientId: directoryEntries.clientId, email: directoryEntries.emailKey, links: directoryEntries.links }).from(directoryEntries),
+    db
+      .select({ id: directoryEntries.id, clientId: directoryEntries.clientId, email: directoryEntries.emailKey, links: directoryEntries.links, source: directoryEntries.externalSource, externe: directoryEntries.externalId })
+      .from(directoryEntries),
     db.select({ clientId: contacts.clientId, reach: contacts.reach }).from(contacts),
     db.select({ clientId: users.clientId, email: users.email }).from(users).where(and(eq(users.role, "client"), isNotNull(users.clientId))),
     adressesInternes(compte),
@@ -300,7 +304,7 @@ async function annuaireConnu(compte: string): Promise<Annuaire> {
     if (d && !estDomainePublic(d)) ajouter(parDomaine, d, c);
   };
   for (const f of fiches) {
-    const c = { entryId: f.id, clientId: f.clientId };
+    const c = { entryId: f.id, clientId: f.clientId, prospectId: f.source === "prospects" ? f.externe : null };
     noter(f.email, c);
     for (const g of f.links?.gmail ?? []) noter(g, c);
   }
@@ -486,6 +490,11 @@ async function releve(): Promise<ResultatSync> {
     }
 
     await recalculerSansReponse();
+    await db.delete(prospectReplies).where(sql`${prospectReplies.createdAt} < now() - interval '120 days'`).catch(() => undefined);
+    if (reponsesNouvelles > 0) {
+      reponsesNouvelles = 0;
+      void reveillerAdmin();
+    }
     bilan.dureeMs = Date.now() - debut;
     const maintenant = new Date();
     await db
@@ -542,6 +551,99 @@ function partieTexte(s: MessageStructureObject | undefined): MessageStructureObj
   return plain ?? html;
 }
 
+/** Le début de la partie texte (HTML ramené au texte), lu avec BODY.PEEK : rien ne passe « lu ». "" sans texte. */
+async function texteDuMessage(client: ImapFlow, m: FetchMessageObject): Promise<string> {
+  const partie = partieTexte(m.bodyStructure);
+  if (!partie) return "";
+  const cle = partie.part ?? "1";
+  const lu = await client.fetchOne(String(m.uid), { uid: true, bodyParts: [{ key: cle, maxLength: OCTETS_TEXTE }] }, { uid: true });
+  const k = cle.toLowerCase();
+  const brut = [...(lu ? (lu.bodyParts ?? new Map<string, Buffer>()) : new Map<string, Buffer>()).entries()].find(([n]) => n === k || n.startsWith(`${k}<`))?.[1];
+  if (!brut) return "";
+  const texte = decoderPartie(brut, partie.encoding, partie.parameters?.charset);
+  return partie.type === "text/html" ? texteDuHtml(texte) : texte;
+}
+
+/* ------------------------------------------------ réponses des prospects -- */
+
+/** Nouvelles réponses de prospects notées pendant le relevé : l'admin est réveillée à la fin s'il y en a. */
+let reponsesNouvelles = 0;
+const EXPEDITEUR_SERVEUR = /^(mailer-daemon|mail-daemon|postmaster|mail-delivery)([+._-].*)?@/i;
+
+/** La fiche prospect (id de prospects.json) d'une adresse : adresse exacte, sinon même domaine professionnel. Jamais un client. */
+function prospectDe(annuaire: Annuaire, adresse: string | null | undefined): string | null {
+  const a = cleEmail(adresse);
+  if (!a) return null;
+  const exact = annuaire.parAdresse.get(a);
+  if (exact?.length) return exact.find((c) => c.prospectId)?.prospectId ?? null;
+  const d = domaineDe(a);
+  if (!d || estDomainePublic(d)) return null;
+  return annuaire.parDomaine.get(d)?.find((c) => c.prospectId)?.prospectId ?? null;
+}
+
+/**
+ * Un message reçu d'un prospect de l'agent ventes : fiche prospect reconnue par
+ * l'adresse ou le domaine, ou réponse à un e-mail parti d'une adresse d'Emmanuel
+ * (In-Reply-To / References : les e-mails de prospection de l'admin portent un
+ * Message-ID de son domaine), ou rebond d'un serveur de messagerie. Classé
+ * (reponses-prospects-regles.ts) et noté une seule fois par Message-ID dans
+ * prospect_replies ; l'admin taochyagency.com le lit et bloque l'adresse.
+ * Rien d'autre n'est gardé : un extrait court, jamais le corps complet.
+ */
+async function noterReponseProspect(client: ImapFlow, m: FetchMessageObject, de: string | null, annuaire: Annuaire, enTetes: Map<string, string[]>) {
+  if (!de || annuaire.estInterne(de)) return;
+  const env = m.envelope ?? {};
+  const references = (enTetes.get("references") ?? []).join(" ");
+  const inReplyTo = env.inReplyTo ?? (enTetes.get("in-reply-to") ?? [])[0] ?? null;
+  const reponseA = identifiantsDeReponse(inReplyTo, references);
+  const prospect = prospectDe(annuaire, de);
+  const filProspection = reponseA.some((id) => estDomaineEmmanuel(id.split("@")[1]));
+  const rapport = m.bodyStructure?.type === "multipart/report";
+  const serveur = EXPEDITEUR_SERVEUR.test(de) || rapport || enTetes.has("x-failed-recipients");
+  if (!prospect && !filProspection && !serveur) return;
+
+  const messageId = sansChevrons(env.messageId) || `uid:${m.uid}:${createHash("sha256").update(`${de}|${env.subject ?? ""}|${String(env.date ?? "")}`).digest("hex").slice(0, 16)}`;
+  const [deja] = await db.select({ seq: prospectReplies.seq }).from(prospectReplies).where(eq(prospectReplies.messageId, messageId)).limit(1);
+  if (deja) return;
+
+  const texte = await texteDuMessage(client, m);
+  const c = classerReponse({ objet: env.subject, texte, expediteur: de, enTetes, rapportDeRemise: rapport, ignorer: (a) => annuaire.estInterne(a) });
+  // Un message de serveur qui n'est ni un rebond d'adresse ni lié à un prospect : rien à noter.
+  if (serveur && c.type !== "rebond" && !prospect && !filProspection) return;
+  const quand = env.date ? new Date(env.date) : m.internalDate ? new Date(m.internalDate) : new Date();
+  const inseres = await db
+    .insert(prospectReplies)
+    .values({
+      messageId,
+      receivedAt: Number.isNaN(quand.getTime()) ? new Date() : quand,
+      fromEmail: de,
+      subject: (env.subject ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || "(sans objet)",
+      excerpt: extraitReponse(texte) || null,
+      kind: c.type,
+      reason: c.raison,
+      bounced: c.rebond,
+      replyTo: reponseA,
+      prospectId: c.type === "rebond" ? (c.rebond.map((a) => prospectDe(annuaire, a)).find(Boolean) ?? prospect) : prospect,
+    })
+    .onConflictDoNothing()
+    .returning({ seq: prospectReplies.seq });
+  reponsesNouvelles += inseres.length;
+}
+
+/**
+ * Réveille l'admin taochyagency.com : elle relit aussitôt les nouvelles réponses
+ * avec SA clé (route /api/prospection/reponses-auto, droit « admin:prospection »)
+ * et bloque les adresses. Le réveil ne porte aucune donnée ni aucun secret ;
+ * s'il se perd, l'admin relit de toute façon avant chaque envoi automatique et
+ * à l'ouverture du tableau de bord.
+ */
+async function reveillerAdmin() {
+  const url = process.env.ADMIN_ENVOIS_URL || "https://taochyagency.com/admin/envois.php";
+  await fetch(`${url}?api=reveil_reponses`, { method: "POST", signal: AbortSignal.timeout(30_000), cache: "no-store" })
+    .then((r) => r.text())
+    .catch((e) => console.warn("[pilot] réveil de l'admin (réponses des prospects) :", (e as Error).message));
+}
+
 type Issue = "retenu" | "automatique" | "inconnu";
 
 async function traiter(
@@ -560,6 +662,11 @@ async function traiter(
   // @taochyagency.com (e-mails de prospection partis de l'admin du site).
   const envoye = dossier === "sent" || de === compte;
   const enTetes = lireEnTetes(m.headers);
+  // Réponse d'un prospect (STOP, réponse, absence, rebond) : notée AVANT le filtre des messages automatiques, qui
+  // écarte les absences et les rebonds. Une erreur ici n'arrête jamais le relevé.
+  if (!envoye) {
+    await noterReponseProspect(client, m, de, annuaire, enTetes).catch((e) => console.warn("[pilot] Gmail : réponse de prospect non notée,", (e as Error).message));
+  }
   // Reçu : notification de plateforme, confirmation, lettre d'information… :
   // ignoré, rien n'est stocké. Un envoi d'Emmanuel n'est jamais écarté ainsi,
   // même parti d'un logiciel de site (l'admin envoie avec PHPMailer).
@@ -589,18 +696,8 @@ async function traiter(
   if (!fiches.size) return "inconnu";
 
   // L'extrait : le début de la partie texte, lu avec BODY.PEEK (rien ne passe « lu »).
-  let resume = "";
-  const partie = partieTexte(m.bodyStructure);
-  if (partie) {
-    const cle = partie.part ?? "1";
-    const lu = await client.fetchOne(String(m.uid), { uid: true, bodyParts: [{ key: cle, maxLength: OCTETS_TEXTE }] }, { uid: true });
-    const k = cle.toLowerCase();
-    const brut = [...(lu ? (lu.bodyParts ?? new Map<string, Buffer>()) : new Map<string, Buffer>()).entries()].find(([n]) => n === k || n.startsWith(`${k}<`))?.[1];
-    if (brut) {
-      const texte = decoderPartie(brut, partie.encoding, partie.parameters?.charset);
-      resume = extrait(partie.type === "text/html" ? texteDuHtml(texte) : texte);
-    }
-  }
+  const texteLu = await texteDuMessage(client, m);
+  const resume = texteLu ? extrait(texteLu) : "";
 
   const messageId = sansChevrons(env.messageId) || null;
   const references = (enTetes.get("references") ?? []).join(" ");

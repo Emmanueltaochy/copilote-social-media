@@ -148,6 +148,8 @@ export const EN_TETES_UTILES = [
   "In-Reply-To",
   "X-Autoreply",
   "X-Autorespond",
+  // Les rebonds (adresse en échec) : réponses des prospects, lib/reponses-prospects-regles.ts.
+  "X-Failed-Recipients",
   // Les services d'envoi de messages transactionnels (voir ENVOI_TRANSACTIONNEL).
   "Return-Path",
   "X-Mailer",

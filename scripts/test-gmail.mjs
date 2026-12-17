@@ -842,6 +842,63 @@ try {
   p = await page(`/contacts/${client}`, cWeb);
   ok("pôle web : rien (fiche d'un client du pôle social introuvable)", p.statut === 404 || (!p.html.includes(`Photos pour le site ${jeu}`) && !p.visible.includes(">E-mails<")));
 
+  console.log("\n— réponses des prospects (STOP, réponse, absence, rebond) —");
+  {
+    // Le réveil de l'admin (POST envois.php?api=reveil_reponses) : un faux serveur local le compte (ADMIN_ENVOIS_URL).
+    let reveils = 0;
+    const http = await import("node:http");
+    const faux = http.createServer((req, res) => {
+      if (req.method === "POST" && req.url.includes("api=reveil_reponses")) reveils += 1;
+      res.end("{}");
+    });
+    await new Promise((r) => faux.listen(Number(process.env.ADMIN_PORT ?? 3199), "127.0.0.1", r)).catch(() => undefined);
+    const STOPPEUR = `contact@stoppeur-${jeu}.test`;
+    const INTERESSE = `gerant.${jeu}@gmail.com`;
+    const CITE = `cite@citeur-${jeu}.test`;
+    const BIDON = `bidon.${jeu}@gmail.com`;
+    un(`insert into directory_entries (name, kind, source, email, email_key, external_source, external_id) values ('Stoppeur ${jeu}', 'prospect', 'agent_ventes_reunion', '${STOPPEUR}', '${STOPPEUR}', 'prospects', 'p-stop-${jeu}') returning id`);
+    un(`insert into directory_entries (name, kind, source, email, email_key, external_source, external_id) values ('Citeur ${jeu}', 'prospect', 'agent_ventes_reunion', '${CITE}', '${CITE}', 'prospects', 'p-cite-${jeu}') returning id`);
+    const cite = "\n\nLe mer. 17 déc. 2026 à 10:02, Emmanuel Taochy <cabinet@taochyconsulting.fr> a\nécrit :\n> Bonjour,\n> Si vous ne souhaitez plus recevoir de message de ma part, répondez simplement STOP.";
+    deposer("inbox", { cle: "rp-stop", de: `Gérant <${STOPPEUR}>`, a: EM, objet: "Re: Votre site rp1", ilYa: 3_600_000, texte: `STOP\n\nCordialement,\nLe gérant${cite}` });
+    deposer("inbox", { cle: "rp-cite", de: `Cité <${CITE}>`, a: EM, objet: "Re: Votre site rp2", ilYa: 3_500_000, texte: `Oui, appelez-moi jeudi.${cite}` });
+    deposer("inbox", { cle: "rp-abs", de: `Cité <${CITE}>`, a: EM, objet: "Réponse automatique : Votre site rp3", ilYa: 3_400_000, entetes: "Auto-Submitted: auto-replied", texte: "Je suis absent jusqu'au 5 janvier." });
+    deposer("inbox", { cle: "rp-inconnu", de: `Gérant <${INTERESSE}>`, a: EM, objet: "Re: Votre activité rp4", ilYa: 3_300_000, entetes: `In-Reply-To: <abc${jeu}@taochyconsulting.fr>\r\nReferences: <abc${jeu}@taochyconsulting.fr>`, texte: `Bonjour, combien pour un site ?${cite}` });
+    deposer("inbox", { cle: "rp-rebond", de: `Mail Delivery System <MAILER-DAEMON@mx-${jeu}.test>`, a: EM, objet: "Undelivered Mail Returned to Sender", ilYa: 3_200_000, entetes: `X-Failed-Recipients: ${BIDON}`, texte: `<${BIDON}>: host said: 550 5.1.1 User unknown` });
+    deposer("inbox", { cle: "rp-hors", de: `Ami <ami.${jeu}@gmail.com>`, a: EM, objet: "Re: dîner rp5", ilYa: 3_100_000, texte: "STOP, j'arrive !" });
+    const debutRp = maintenantS();
+    await gmail("synchroniserGmailMaintenant", undefined, cDir);
+    ok("relevé avec les réponses des prospects terminé", await attendreReleve(debutRp));
+    const rp = (de) => JSON.parse(un(`select coalesce(json_agg(json_build_object('type', kind, 'prospect', prospect_id, 'extrait', excerpt, 'rebond', bounced))::text, '[]') from prospect_replies where from_email = '${de.toLowerCase()}'`) || "[]");
+    const stop = rp(STOPPEUR);
+    ok(`STOP en majuscules avec signature et citation : « stop », fiche p-stop (${JSON.stringify(stop)})`, stop.length === 1 && stop[0].type === "stop" && stop[0].prospect === `p-stop-${jeu}`);
+    ok("extrait court, sans la citation", stop[0]?.extrait && !stop[0].extrait.includes("répondez") && stop[0].extrait.length <= 200);
+    const ci = rp(CITE);
+    ok(`réponse qui cite « répondez STOP » : « reponse » ; absence : « absence » (${ci.map((x) => x.type).sort().join(",")})`, ci.map((x) => x.type).sort().join(",") === "absence,reponse");
+    const inc = rp(INTERESSE);
+    ok("adresse inconnue qui répond à un e-mail de l'admin (In-Reply-To @taochyconsulting.fr) : « reponse », sans fiche", inc.length === 1 && inc[0].type === "reponse" && inc[0].prospect === null);
+    const reb = rp(`mailer-daemon@mx-${jeu}.test`);
+    ok("rebond : « rebond » avec l'adresse en échec", reb.length === 1 && reb[0].type === "rebond" && reb[0].rebond[0] === BIDON);
+    ok("message d'un inconnu hors prospection (même avec « STOP ») : rien noté", rp(`ami.${jeu}@gmail.com`).length === 0);
+    const nbAvant = un(`select count(*) from prospect_replies`);
+    await gmail("synchroniserGmailMaintenant", undefined, cDir);
+    await attendreReleve(maintenantS());
+    ok(`idempotent : un second relevé ne double rien (${nbAvant} lignes)`, un(`select count(*) from prospect_replies`) === nbAvant);
+    ok(`l'admin a été réveillée après le relevé (${reveils} réveil(s))`, reveils >= 1);
+    faux.close();
+    // La route lue par l'admin, avec la clé « admin:prospection »
+    const jetonAdmin = `tpk_${randomBytes(24).toString("base64url")}`;
+    un(`insert into api_keys (name, token_hash, prefix, scopes, departments) values ('test gmail ${jeu}', '${sha(jetonAdmin)}', '${jetonAdmin.slice(0, 12)}', '["admin:prospection"]'::jsonb, '["social","web"]'::jsonb) returning id`);
+    const apres = Number(un(`select coalesce(min(seq), 1) - 1 from prospect_replies where from_email like '%${jeu}%'`));
+    let rr = await fetch(`${BASE}/api/prospection/reponses-auto?apres=${apres}`, { headers: { Authorization: `Bearer ${jetonAdmin}` } });
+    const lu = await rr.json();
+    ok(`route /api/prospection/reponses-auto : ${lu.reponses?.length} réponses dans l'ordre, curseur « dernier »`, rr.status === 200 && lu.reponses.length >= 5 && lu.reponses.every((x, i, t) => i === 0 || x.seq > t[i - 1].seq) && lu.dernier === lu.reponses[lu.reponses.length - 1].seq);
+    rr = await fetch(`${BASE}/api/prospection/reponses-auto?apres=${lu.dernier}`, { headers: { Authorization: `Bearer ${jetonAdmin}` } });
+    ok("après le dernier curseur : plus rien", rr.status === 200 && (await rr.json()).reponses.length === 0);
+    rr = await fetch(`${BASE}/api/prospection/reponses-auto`);
+    ok("sans clé : 401", rr.status === 401);
+    sql(`delete from api_keys where name = 'test gmail ${jeu}'`);
+  }
+
   console.log("\n— déconnecter —");
   r = await gmail("deconnecterGmailAction", { effacer: false }, cDir);
   ok("« Déconnecter » : mot de passe effacé, e-mails gardés", r.resultat?.ok === true && un(`select count(*) from integrations where id='gmail'`) === "0" && evts().length === 14);
@@ -872,6 +929,7 @@ try {
   console.log("\n— nettoyage —");
   sql(`delete from ce_matin_archives where key like 'email:%' and label like '%${jeu}%'`);
   sql(`delete from directory_entries where name like '%${jeu}%'`);
+  sql(`delete from prospect_replies where from_email like '%${jeu}%'`);
   sql(`delete from users where email like '%-${jeu}@exemple.test'`);
   sql(`delete from api_keys where name = 'test gmail ${jeu}'`);
   sql(`delete from ce_matin_archives where key like 'email:g:ancien-%-${jeu}'`);
