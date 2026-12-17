@@ -48,7 +48,12 @@ ok("réponse citant notre message (« répondez STOP » dans la citation) : PAS 
 ok("citation « > » seule contenant STOP : PAS un STOP", t("D'accord pour un appel.\n> répondez simplement STOP.") === "reponse");
 ok("citation Outlook (« De : … ») contenant STOP : PAS un STOP", t("Combien ça coûte ?\n\nDe : Emmanuel Taochy <cabinet@taochyconsulting.fr>\nEnvoyé : mercredi\nSi vous ne souhaitez plus recevoir de message de ma part, répondez simplement STOP.") === "reponse");
 ok("notre ligne STOP non citée (copiée sans « > ») : PAS un STOP", t("Intéressé.\nSi vous ne souhaitez plus recevoir de message de ma part, répondez simplement STOP.") === "reponse");
-ok("« pas intéressé, merci » : réponse à trier (pas un STOP)", t("Pas intéressé, merci.") === "reponse");
+ok("« pas intéressé, merci » : STOP (décision d'Emmanuel, 17/12)", t("Pas intéressé, merci.") === "stop");
+ok("« pas intéressé pour le moment » : STOP", t("Bonjour, pas intéressé pour le moment. Cordialement") === "stop");
+ok("« ça ne m'intéresse pas » : STOP", t("Ça ne m'intéresse pas, bonne journée") === "stop");
+ok("« Je suis intéressé » : PAS un STOP", t("Je suis intéressé, appelez-moi") === "reponse");
+ok("« intéressé mais pas avant janvier » : PAS un STOP", t("Intéressé mais pas avant janvier") === "reponse");
+ok("citation contenant « pas intéressé » : PAS un STOP", t("D'accord pour un appel.\n> Si vous n'êtes pas intéressé, dites-le-moi.") === "reponse");
 ok("« non-stop » n'est pas un STOP", t("On travaille non-stop en décembre, recontactez-moi en février") === "reponse");
 ok("« n'hésitez pas à me contacter » n'est pas un STOP", t("N'hésitez pas à me contacter au 0692…") === "reponse");
 

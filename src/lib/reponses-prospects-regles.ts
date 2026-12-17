@@ -87,6 +87,10 @@ const STOP_TEXTE: RegExp[] = [
   /desinscri|desabonn|unsubscribe|remove me|opt[ -]?out|take me off/,
   /retirez[- ](moi|nous|mon adresse)|retirer (moi|mon adresse|mon e-?mail|mon mail|nos coordonnees|mes coordonnees)|me retirer de/,
   /(supprimez|supprimer|effacez|effacer) (mon adresse|mes coordonnees|mon e-?mail|nos coordonnees|de votre (liste|fichier|base))/,
+  // « Pas intéressé » vaut STOP définitif (décision d'Emmanuel, 2026-12-17) — pas « si vous n'êtes pas intéressé, … »
+  /(^|[^a-z])(je ne suis |nous ne sommes |ne suis |ne sommes )?(pas|plus) interesse(e|s|es)?($|[^a-z])(?!.*\?)/,
+  /(ca|cela|ceci|votre offre|votre proposition) ne (m|nous)'interesse (pas|plus)/,
+  /\bnot interested\b/,
 ];
 
 /** L'objet seul suffit : « STOP », notre lien de désinscription « Ne plus me contacter ». */
