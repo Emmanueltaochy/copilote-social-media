@@ -27,6 +27,9 @@ import { tournagesAVenir } from "@/lib/tournages";
 import { jourCourt, heureDite } from "@/lib/tournages-regles";
 import { VersTournage } from "../../tournages/[id]/DepuisContenu";
 import { publicationChecks, realInstant } from "@/lib/publication";
+import { statsOfContent } from "@/db/pubs-queries";
+import { OrganiquePaye } from "@/components/stats/OrganiquePaye";
+import { PubCarte } from "../../ads/relier/PubCarte";
 import {
   addComment,
   approveContent,
@@ -74,6 +77,7 @@ export default async function ContenuPage({ params }: { params: Promise<{ id: st
       .where(eq(shootVideos.contentId, id)),
     tournagesAVenir(content.clientId),
   ]);
+  const stats = content.publishedAt ? await statsOfContent(id) : null;
   const proposables = aVenir.filter((t) => !prevus.some((p) => p.shootId === t.id));
 
   const st = CONTENT_STATUS[content.status];
@@ -292,6 +296,33 @@ export default async function ContenuPage({ params }: { params: Promise<{ id: st
                   Annuler la publication
                 </button>
               </form>
+            </Card>
+          ) : null}
+
+          {stats ? (
+            <Card className="flex flex-col gap-3 p-4" id="statistiques">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <Eyebrow>Statistiques</Eyebrow>
+                <Link href="/ads/relier" className="text-small">
+                  Publicités à relier →
+                </Link>
+              </div>
+              <OrganiquePaye
+                organic={stats.organic}
+                paid={stats.paid}
+                total={stats.total}
+                posts={stats.posts.length}
+                resultsLabel={stats.linked.find((a) => a.resultsLabel)?.resultsLabel ?? null}
+              />
+              {stats.proposed.length || stats.linked.length ? (
+                <div className="flex flex-col gap-2">
+                  <span className="text-small font-semibold text-ink-2">Pubs Meta de cette publication</span>
+                  {[...stats.proposed, ...stats.linked].map((ad) => {
+                    const p = stats.posts.find((x) => x.id === (ad.socialPostId ?? ad.suggestedPostId)) ?? null;
+                    return <PubCarte key={ad.id} ad={ad} suggested={p} choices={stats.posts} back={`/contenu/${content.id}`} />;
+                  })}
+                </div>
+              ) : null}
             </Card>
           ) : null}
 

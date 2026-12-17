@@ -11,6 +11,7 @@ import { euroFromCents, monthLabel, monthProgressLabel } from "@/lib/pacing";
 import { budgetPace, CAMPAIGN_STATUS, derive, money, times } from "@/lib/ads";
 import { toneText } from "@/lib/tone";
 import { CampaignForm } from "./CampaignForm";
+import { countAdsToLink } from "@/db/pubs-queries";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function AdsPage() {
   await requireDepartment("social");
   const scope = await scopedClient();
   const scopeId = scope?.id;
-  const [clients, rows] = await Promise.all([listClientOptions("social"), listCampaignsWithTotals(new Date(), scopeId)]);
+  const [clients, rows, aRelier] = await Promise.all([listClientOptions("social"), listCampaignsWithTotals(new Date(), scopeId), countAdsToLink(scopeId)]);
 
   if (clients.length === 0) {
     return (
@@ -60,6 +61,15 @@ export default async function AdsPage() {
 
       <div className="min-h-0 flex-1 overflow-auto px-4 pt-1 pb-10 lg:px-7">
         <div className="flex w-full max-w-[1100px] flex-col gap-4">
+          <Link
+            href="/ads/relier"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-line bg-paper px-4 py-3 text-ink no-underline shadow-soft hover:border-line-strong hover:no-underline"
+          >
+            <span className="text-base font-semibold">Pubs Meta relevées par Metricool</span>
+            <span className="text-small text-ink-2">
+              {aRelier ? `${aRelier} à relier à leur publication` : "Toutes reliées"} →
+            </span>
+          </Link>
           <Card className="flex flex-col gap-4 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <Eyebrow>Nouvelle campagne</Eyebrow>

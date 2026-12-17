@@ -20,6 +20,9 @@ import {
 } from "@/lib/ads";
 import { toneText } from "@/lib/tone";
 import { MetricsForm } from "./MetricsForm";
+import { metricoolCampaigns } from "@/db/pubs-queries";
+import { campaignMatch, euros } from "@/lib/pubs-regles";
+import { matchCampaign } from "../relier/actions";
 import { addAdSet, deleteCampaign, removeAdSet, removeMetrics, updateCampaign } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +35,9 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   if (!data) notFound();
 
   const { campaign, client, sets, metrics } = data;
+  const mcCampaigns = await metricoolCampaigns(client.id);
+  const mcLinked = mcCampaigns.find((m) => m.campaignId === campaign.metricoolCampaignId) ?? null;
+  const mcProposed = mcLinked ? null : campaignMatch(campaign.name, campaign.startsOn, mcCampaigns);
   const status = CAMPAIGN_STATUS[campaign.status];
   const setName = new Map(sets.map((s) => [s.id, s.name]));
 
@@ -84,6 +90,47 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
       <div className="min-h-0 flex-1 overflow-auto px-4 pt-1 pb-10 lg:px-7">
         <div className="flex w-full max-w-[1100px] flex-col gap-4">
+          {mcCampaigns.length ? (
+            <Card className="flex flex-col gap-2 p-4" data-carte="campagne-metricool">
+              <Eyebrow>Campagne Meta relevée par Metricool</Eyebrow>
+              {mcLinked ? (
+                <p className="text-base text-ink-2">
+                  Correspond à « {mcLinked.campaignName ?? mcLinked.campaignId} » : {euros(mcLinked.spendCents)} dépensés,{" "}
+                  {mcLinked.impressions.toLocaleString("fr-FR")} impressions, {mcLinked.clicks.toLocaleString("fr-FR")} clics
+                  {mcLinked.results != null ? `, ${mcLinked.results.toLocaleString("fr-FR")} résultats` : ""} (cumul relevé). Les
+                  chiffres saisis à la main ci-dessous restent tels quels.
+                </p>
+              ) : mcProposed ? (
+                <p className="text-base text-ink-2">
+                  Proposition : « {mcProposed.campaignName ?? mcProposed.campaignId} » ({euros(mcProposed.spendCents)} dépensés). Rien
+                  n&apos;est écrasé : le rapprochement sert seulement à comparer.
+                </p>
+              ) : (
+                <p className="text-base text-ink-2">Aucune campagne Metricool ne ressemble à celle-ci : choisissez-la si elle existe.</p>
+              )}
+              <form action={matchCampaign} className="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="campaignId" value={campaign.id} />
+                <select
+                  name="metricoolCampaignId"
+                  defaultValue={mcLinked?.campaignId ?? mcProposed?.campaignId ?? ""}
+                  className="min-w-0 flex-1 rounded-control border border-line bg-paper px-2 py-2 text-base outline-none focus:border-gold"
+                >
+                  <option value="">Aucune</option>
+                  {mcCampaigns.map((m) => (
+                    <option key={m.campaignId!} value={m.campaignId!}>
+                      {m.campaignName ?? m.campaignId} · {euros(m.spendCents, 0)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded-control border border-ink bg-ink px-3 py-2 text-base font-medium text-paper hover:opacity-85"
+                >
+                  {mcLinked ? "Changer" : "Relier"}
+                </button>
+              </form>
+            </Card>
+          ) : null}
           {campaign.budgetCents > 0 ? (
             <Card className="flex flex-col gap-3 p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-3">

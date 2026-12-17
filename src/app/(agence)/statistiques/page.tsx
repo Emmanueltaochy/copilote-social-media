@@ -5,6 +5,7 @@ import { requireDepartment } from "@/lib/auth";
 import { audienceStats, postStats } from "@/db/stats-queries";
 import { listClientOptions } from "@/db/queries";
 import { metricoolStatus } from "@/lib/metricool";
+import { PubsStats, VueFiltre, vueOf, type Vue } from "@/components/stats/PubsStats";
 import { cn } from "@/lib/cn";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import {
@@ -33,7 +34,7 @@ const RANGES = [7, 30, 90] as const;
 export default async function StatistiquesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; n?: string; client?: string }>;
+  searchParams: Promise<{ p?: string; n?: string; client?: string; v?: string }>;
 }) {
   await requireDepartment("social");
   const sp = await searchParams;
@@ -43,6 +44,7 @@ export default async function StatistiquesPage({
     network: sp.n || undefined,
     clientId: await scopeClientId(sp.client),
   };
+  const vue = vueOf(sp.v);
 
   const [aud, posts, mc, clientOptions] = await Promise.all([
     audienceStats(f),
@@ -61,10 +63,13 @@ export default async function StatistiquesPage({
     p?: number;
     n?: string | null;
     client?: string | null;
+    v?: Vue;
   }) => {
     const q = new URLSearchParams();
     const p = o.p ?? days;
     if (p !== 30) q.set("p", String(p));
+    const v = o.v ?? vue;
+    if (v !== "tout") q.set("v", v);
     const n = o.n === undefined ? f.network : o.n;
     if (n) q.set("n", n);
     const c = o.client === undefined ? f.clientId : o.client;
@@ -184,7 +189,16 @@ export default async function StatistiquesPage({
         ) : null}
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <VueFiltre vue={vue} hrefs={{ tout: href({ v: "tout" }), organique: href({ v: "organique" }), pub: href({ v: "pub" }) }} />
+        <span className="text-small text-ink-3">Organique : relevé Metricool des publications · Publicité : pubs Meta relevées par Metricool.</span>
+      </div>
+
+      <PubsStats vue={vue} f={f} />
+
+      {vue !== "pub" ? (
+      <>
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <Panel title="Croissance de l'audience">
           {aud ? (
             <>
@@ -449,6 +463,8 @@ export default async function StatistiquesPage({
           ) : null}
         </Panel>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }

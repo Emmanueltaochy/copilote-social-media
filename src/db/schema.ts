@@ -760,6 +760,8 @@ export const campaigns = pgTable(
     budgetCents: integer("budget_cents").notNull().default(0),
     /** Objectif de coût par lead, pour situer le CPL constaté. */
     targetCplCents: integer("target_cpl_cents"),
+    /** Campagne Metricool (Meta) reconnue comme la même : confirmée à la main, rien n'est écrasé. */
+    metricoolCampaignId: text("metricool_campaign_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("campaigns_client_idx").on(t.clientId)],
@@ -1646,9 +1648,84 @@ export const socialPosts = pgTable(
     saves: integer("saves").notNull().default(0),
     /** En pour cent, tel que Metricool le calcule. */
     engagement: text("engagement"),
+    /** Empreinte visuelle (dHash 64 bits) de la vignette, pour reconnaître une pub tirée de ce visuel. */
+    imageHash: text("image_hash"),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("social_posts_client_idx").on(t.clientId), index("social_posts_published_idx").on(t.publishedAt)],
+);
+
+/**
+ * Publicités Meta relevées par Metricool (réseau metaAds), une ligne par pub,
+ * chiffres cumulés sur les jours relevés (`meta_ad_days`).
+ *
+ * Metricool ne dit pas de quelle publication vient une pub (sauf `boostId`
+ * pour une publication boostée) : Pilot propose la plus probable
+ * (`suggested_post_id`), l'agence confirme ou corrige. `link_state` :
+ *   - null : rien de proposé, à relier ;
+ *   - « propose » : une proposition attend une confirmation ;
+ *   - « confirme » : reliée à `social_post_id`, jamais réécrite par un relevé ;
+ *   - « aucune » : pub sans publication (dark post), comptée au niveau du client.
+ */
+export const metaAds = pgTable(
+  "meta_ads",
+  {
+    id: text("id").primaryKey(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    accountId: text("account_id"),
+    campaignId: text("campaign_id"),
+    campaignName: text("campaign_name"),
+    adGroupId: text("ad_group_id"),
+    adGroupName: text("ad_group_name"),
+    adName: text("ad_name"),
+    imageUrl: text("image_url"),
+    imageHash: text("image_hash"),
+    boostId: text("boost_id"),
+    currency: text("currency"),
+    firstDay: date("first_day"),
+    lastDay: date("last_day"),
+    spendCents: integer("spend_cents").notNull().default(0),
+    impressions: integer("impressions").notNull().default(0),
+    /** Portée exacte, seulement quand l'API la donne d'un bloc. */
+    reach: integer("reach"),
+    reachDaysSum: integer("reach_days_sum").notNull().default(0),
+    reachDaysMax: integer("reach_days_max").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    results: integer("results"),
+    resultsLabel: text("results_label"),
+    interactions: integer("interactions"),
+    postEngagement: integer("post_engagement"),
+    actions: jsonb("actions").$type<Record<string, number>>().notNull().default({}),
+    socialPostId: text("social_post_id").references(() => socialPosts.id, { onDelete: "set null" }),
+    linkState: text("link_state"),
+    suggestedPostId: text("suggested_post_id"),
+    suggestionScore: integer("suggestion_score"),
+    suggestionReason: text("suggestion_reason"),
+    linkedById: uuid("linked_by_id").references(() => users.id, { onDelete: "set null" }),
+    linkedAt: timestamp("linked_at", { withTimezone: true }),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("meta_ads_client_idx").on(t.clientId), index("meta_ads_post_idx").on(t.socialPostId)],
+);
+
+/** Les chiffres de chaque pub, jour par jour (pour les totaux du mois). */
+export const metaAdDays = pgTable(
+  "meta_ad_days",
+  {
+    adId: text("ad_id")
+      .notNull()
+      .references(() => metaAds.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    spendCents: integer("spend_cents").notNull().default(0),
+    impressions: integer("impressions").notNull().default(0),
+    reach: integer("reach").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    results: integer("results"),
+    interactions: integer("interactions"),
+  },
+  (t) => [primaryKey({ columns: [t.adId, t.day] }), index("meta_ad_days_day_idx").on(t.day)],
 );
 
 /* -------------------------------------------------------------- Jarvis -- */

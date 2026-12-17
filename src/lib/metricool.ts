@@ -133,6 +133,11 @@ async function call<T>(
   }
 }
 
+/** Lecture seule, pour les autres relevés (publicités Meta). */
+export function metricoolGet<T>(cfg: MetricoolConfig, path: string, params: Record<string, string>): Promise<T> {
+  return call<T>(cfg, path, params);
+}
+
 /* ------------------------------------------------------------- marques -- */
 
 export type MetricoolBrand = {
@@ -141,6 +146,8 @@ export type MetricoolBrand = {
   picture: string | null;
   timezone: string;
   networks: string[];
+  /** Compte publicitaire Meta relié dans Metricool (« act_… »), s'il y en a un. */
+  metaAdsAccount: string | null;
 };
 
 type RawProfile = Record<string, unknown> & {
@@ -170,8 +177,19 @@ export async function listBrands(
         r.linkedinCompany && "linkedin",
         r.youtube && "youtube",
       ].filter(Boolean) as string[],
+      metaAdsAccount: metaAdsAccountOf(r),
     }))
     .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+}
+
+/** Le compte Meta Ads d'une marque, quelle que soit la forme de la réponse. */
+function metaAdsAccountOf(r: RawProfile): string | null {
+  const nd = (r.networksData ?? {}) as Record<string, unknown>;
+  for (const v of [r.facebookAds, r.facebookAdsData, r.fbBusinessId, nd.facebookAdsData]) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number") return String(v);
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------- abonnés -- */
@@ -444,6 +462,17 @@ export function syncMetricool(days = 95): Promise<SyncReport> {
           await step(cfg, c.id, brand, days);
         } catch (e) {
           errors.push(`${c.name} : ${(e as Error).message}`);
+        }
+      }
+      // Publicités Meta : les marques dont un compte publicitaire est relié. Si
+      // la réponse des marques ne nomme pas ce compte, on essaie quand même pour
+      // celles qui ont Facebook ou Instagram, sans signaler d'erreur (pas de pub).
+      if (brand.metaAdsAccount || brand.networks.some((n) => n === "facebook" || n === "instagram")) {
+        try {
+          const { syncMetaAds } = await import("@/lib/meta-ads");
+          await syncMetaAds(cfg, c.id, brand, days);
+        } catch (e) {
+          if (brand.metaAdsAccount) errors.push(`${c.name} (pubs Meta) : ${(e as Error).message}`);
         }
       }
     }

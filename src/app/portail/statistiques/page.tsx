@@ -4,6 +4,7 @@ import { audienceStats, postStats } from "@/db/stats-queries";
 import { cn } from "@/lib/cn";
 import { NetworkDot, Panel, networkLabel } from "@/components/home/bits";
 import { Heatmap, LineChart, Sparkline, fmt, pct } from "@/components/stats/Charts";
+import { PubsStats, VueFiltre, vueOf, type Vue } from "@/components/stats/PubsStats";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +16,21 @@ const RANGES = [7, 30, 90] as const;
  * paramètre de l'adresse, qu'un client pourrait changer pour voir un autre
  * compte.
  */
-export default async function StatistiquesPortail({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+export default async function StatistiquesPortail({ searchParams }: { searchParams: Promise<{ p?: string; v?: string }> }) {
   const { client } = await contextePortail();
   const sp = await searchParams;
   const days = RANGES.includes(Number(sp.p) as 7) ? Number(sp.p) : 30;
   const f = { days, clientId: client.id };
+  const vue = vueOf(sp.v);
+  const lien = (o: { p?: number; v?: Vue }) => {
+    const q = new URLSearchParams();
+    const pp = o.p ?? days;
+    const vv = o.v ?? vue;
+    if (pp !== 30) q.set("p", String(pp));
+    if (vv !== "tout") q.set("v", vv);
+    const t = q.toString();
+    return `/portail/statistiques${t ? `?${t}` : ""}`;
+  };
   const [aud, posts] = await Promise.all([audienceStats(f), postStats(f)]);
 
   const titre = (
@@ -32,7 +43,7 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
         {RANGES.map((r) => (
           <Link
             key={r}
-            href={r === 30 ? "/portail/statistiques" : `/portail/statistiques?p=${r}`}
+            href={lien({ p: r })}
             className={cn(
               "rounded-full px-3 py-[5px] text-small font-semibold no-underline hover:no-underline",
               days === r ? "bg-paper text-ink shadow-soft" : "text-ink-3 hover:text-ink",
@@ -42,6 +53,7 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
           </Link>
         ))}
       </span>
+      <VueFiltre vue={vue} hrefs={{ tout: lien({ v: "tout" }), organique: lien({ v: "organique" }), pub: lien({ v: "pub" }) }} />
     </div>
   );
 
@@ -73,7 +85,9 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
         <Chiffre valeur={String(posts.posts)} libelle={`publications en ${days} j`} />
       </div>
 
-      {aud ? (
+      <PubsStats vue={vue} f={f} portail />
+
+      {aud && vue !== "pub" ? (
         <Panel title="Croissance de votre audience">
           <p className="-mt-2 mb-2 text-small text-ink-3">
             Abonnés gagnés depuis le début de la période · en pointillés, la période précédente.
@@ -82,7 +96,7 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
         </Panel>
       ) : null}
 
-      {aud ? (
+      {aud && vue !== "pub" ? (
         <Panel title="Par réseau">
           <div className="flex flex-col">
             {aud.networks.map((n) => {
@@ -110,7 +124,7 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
         </Panel>
       ) : null}
 
-      {posts.top.length ? (
+      {posts.top.length && vue !== "pub" ? (
         <Panel title="Vos meilleures publications">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {posts.top.map((t, i) => (
@@ -149,7 +163,7 @@ export default async function StatistiquesPortail({ searchParams }: { searchPara
         </Panel>
       ) : null}
 
-      {posts.heat.length ? (
+      {posts.heat.length && vue !== "pub" ? (
         <Panel title="Quand votre audience répond le mieux">
           <p className="-mt-2 mb-4 text-small text-ink-3">
             Portée moyenne de vos publications des 90 derniers jours, selon le jour et l&apos;heure de mise en ligne (heure

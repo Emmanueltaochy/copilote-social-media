@@ -12,6 +12,8 @@ import { contextePortail } from "@/lib/portail";
 import { ActionsValidation } from "../../ActionsValidation";
 import { OubliDerniereMinute } from "../../OubliDerniereMinute";
 import { Echanges, type Message } from "../../Echanges";
+import { statsOfContent } from "@/db/pubs-queries";
+import { OrganiquePaye } from "@/components/stats/OrganiquePaye";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +49,8 @@ export default async function ContenuPage({
 
   if (!ligne) notFound();
   const c = ligne.content;
+  // Le contenu appartient au client du portail (vérifié plus haut) : ses chiffres seulement.
+  const stats = c.publishedAt && c.clientId === client.id ? await statsOfContent(c.id) : null;
 
   const [covers, slides, links, fil, [derniereDemande]] = await Promise.all([
     coversFor([c.id]),
@@ -240,6 +244,19 @@ export default async function ContenuPage({
             publication : nous la mettons en pause et corrigeons.
           </p>
           <OubliDerniereMinute id={c.id} />
+        </Card>
+      ) : null}
+
+      {stats ? (
+        <Card className="flex flex-col gap-3 px-4 py-4 sm:px-6" id="statistiques">
+          <span className="text-title font-semibold">Les résultats de cette publication</span>
+          <OrganiquePaye
+            organic={stats.organic}
+            paid={stats.paid}
+            total={stats.total}
+            posts={stats.posts.length}
+            resultsLabel={stats.linked.find((a) => a.resultsLabel)?.resultsLabel ?? null}
+          />
         </Card>
       ) : null}
 

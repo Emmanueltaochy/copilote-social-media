@@ -7,6 +7,8 @@ import { abbyRaccorde, devisFinalises, facturesRecentes } from "@/lib/abby";
 import { devisEnAttente, factureDuMois, ORDRE_STATUT, REGLE_COMMUNITY, statutCommunity } from "@/lib/admin-lecture-regles";
 import { monthRange } from "@/lib/pacing";
 import { vueRevenu } from "@/lib/revenu";
+import { adMonthByClient, type AdMonth } from "@/db/pubs-queries";
+import { pubDuMois, REGLE_PUB_DU_MOIS } from "@/lib/pubs-regles";
 
 /*
  * Ce que l'admin taochyagency.com (Jarvis) lit dans Pilot, en lecture seule.
@@ -83,6 +85,9 @@ export async function pointCommunity(maintenant = new Date()) {
     return { le: maintenant.toISOString(), regle: REGLE_COMMUNITY, clients: [], synthese: { clients: 0, retard: 0, a_jour: 0, avance: 0, sans_objectif: 0 } };
   }
 
+  // Publicité Meta du mois (Metricool) : une lecture en panne ne bloque pas le point.
+  const pubs = await adMonthByClient(undefined, maintenant).catch(() => null as Map<string, AdMonth> | null);
+
   const [programmes, attente, retours, echecs, prochaines, enPreparation] = await Promise.all([
     // Programmés d'ici la fin du mois, pas encore publiés.
     db
@@ -156,6 +161,7 @@ export async function pointCommunity(maintenant = new Date()) {
       enPreparationSansDate: nPrep.get(c.id) ?? 0,
       echecs: ech.map((e) => ({ titre: e.titre, date: quand(e.date), raison: e.etat === "erreur" || e.etat === "partiel" ? `Metricool : ${e.etat}` : e.blocage || "heure passée, rien de publié" })),
       prochaines: prochaines.filter((p) => p.clientId === c.id).slice(0, 3).map((p) => ({ titre: p.titre, date: quand(p.date), reseau: p.reseau, statut: p.statut })),
+      publiciteMeta: pubs ? pubDuMois(pubs.get(c.id) ?? null) : { etat: "erreur" as const, message: "lecture des pubs impossible" },
     };
   });
   lignes.sort((a, b) => ORDRE_STATUT[a.statut] - ORDRE_STATUT[b.statut] || (b.manque ?? 0) - (a.manque ?? 0) || a.nom.localeCompare(b.nom, "fr"));
@@ -164,6 +170,7 @@ export async function pointCommunity(maintenant = new Date()) {
   return {
     le: maintenant.toISOString(),
     regle: REGLE_COMMUNITY,
+    reglePublicite: REGLE_PUB_DU_MOIS,
     finDuMois: end.toISOString(),
     synthese: { clients: lignes.length, retard: n("retard"), a_jour: n("a_jour"), avance: n("avance"), sans_objectif: n("sans_objectif") },
     clients: lignes,
