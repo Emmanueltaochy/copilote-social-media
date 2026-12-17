@@ -96,7 +96,10 @@ export function OrganiquePaye({
         <span className="text-base font-semibold">Total organique + payé</span>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Chiffre valeur={fmt(total.views)} libelle="vues + impressions payées" />
-          <Chiffre valeur={fmt(total.interactions)} libelle="interactions" />
+          <Chiffre
+            valeur={total.interactions == null ? "—" : total.interactionsMin === total.interactions ? fmt(total.interactions) : `jusqu'à ${fmt(total.interactions)}`}
+            libelle={total.interactionsMin != null && total.interactionsMin !== total.interactions ? `interactions · au moins ${fmt(total.interactionsMin)}` : "interactions"}
+          />
           <Chiffre
             valeur={total.reachMax == null ? "—" : total.reachMin === total.reachMax ? fmt(total.reachMax) : `jusqu'à ${fmt(total.reachMax)}`}
             libelle={total.reachMin != null && total.reachMin !== total.reachMax ? `personnes touchées · au moins ${fmt(total.reachMin)}` : "personnes touchées"}

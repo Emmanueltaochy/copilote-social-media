@@ -88,6 +88,7 @@ egal([paid.spendCents, paid.impressions, paid.reachMin, paid.reachMax, paid.reac
 const org = { reach: 1000, views: 2400, interactions: 120, saves: 9, engagement: 12 };
 const tt = R.combine(org, paid);
 egal([tt.views, tt.interactions], [2400 + 15885, 120 + 73], "vues + impressions et interactions s'additionnent");
+egal(tt.interactionsMin, 120, "interactions : au moins le plus grand des deux (publication boostée : pas de double compte affiché comme sûr)");
 egal([tt.reachMin, tt.reachMax], [8891, 1000 + 15422], "portée : au moins la plus grande, jusqu'à la somme (jamais présentée comme exacte)");
 egal(R.reachLabel(tt.reachMin, tt.reachMax, String), "jusqu'à 16422", "libellé « jusqu'à »");
 const seule = R.combine(org, null);

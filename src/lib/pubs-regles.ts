@@ -372,7 +372,7 @@ export type Paid = {
 };
 
 export const REGLE_TOTAL =
-  "Total : vues + impressions payées et interactions s'additionnent ; la portée ne s'additionne pas (une même personne peut avoir vu la publication et la pub), d'où « jusqu'à ».";
+  "Total : vues + impressions payées s'additionnent. La portée et les interactions ne s'additionnent pas tout à fait : une même personne peut avoir vu la publication et la pub, et sur une publication boostée le compteur public inclut souvent déjà les réactions venues de la pub, d'où « jusqu'à » (la somme) et « au moins » (le plus grand des deux).";
 
 /** Additionne plusieurs pubs reliées à une même publication. */
 export function sumPaid(ads: Pick<AdTotals, "spendCents" | "impressions" | "reach" | "reachDaysSum" | "reachDaysMax" | "clicks" | "results" | "interactions">[]): Paid | null {
@@ -399,7 +399,9 @@ export function sumPaid(ads: Pick<AdTotals, "spendCents" | "impressions" | "reac
 export type Combined = {
   /** Vues organiques + impressions payées. */
   views: number | null;
+  /** Interactions : au moins `interactionsMin` (le plus grand des deux), jusqu'à `interactions` (la somme). */
   interactions: number | null;
+  interactionsMin: number | null;
   /** Portée : au moins `reachMin` (la plus grande des deux), jusqu'à `reachMax` (la somme). */
   reachMin: number | null;
   reachMax: number | null;
@@ -412,6 +414,8 @@ export function combine(o: Organic | null, p: Paid | null): Combined {
   return {
     views: plus(o?.views ?? null, p ? p.impressions : null),
     interactions: plus(o?.interactions ?? null, p?.interactions ?? null),
+    interactionsMin:
+      o?.interactions == null && p?.interactions == null ? null : Math.max(o?.interactions ?? 0, p?.interactions ?? 0),
     reachMin: reachO == null && !p ? null : Math.max(reachO ?? 0, p?.reachMin ?? 0),
     reachMax: reachO == null && !p ? null : (reachO ?? 0) + (p?.reachMax ?? 0),
   };
