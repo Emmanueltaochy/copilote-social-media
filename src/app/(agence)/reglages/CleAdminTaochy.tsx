@@ -23,7 +23,8 @@ export function CleAdminTaochy({ cles, abby }: { cles: Cle[]; abby: boolean }) {
       <p className="text-base text-ink-2">
         L&apos;onglet Prospection → « Réponses et devis » de taochyagency.com/admin lit ici les réponses des prospects (relevé Gmail) et crée
         les devis et factures dans Abby, toujours après votre clic de confirmation. La clé se colle dans l&apos;admin : Réglages → « Liaison Pilot
-        (réponses et devis) ».
+        (réponses et devis) ». Jarvis s&apos;en sert aussi, en lecture seule, pour annoncer le revenu mensuel, le facturé du mois et les
+        devis en attente, et pour le point « community » (avancement des publications par client).
       </p>
       {!abby ? <p className="text-small text-alert">Abby n&apos;est pas raccordé : les devis ne pourront pas être créés.</p> : null}
       {cles.length ? (

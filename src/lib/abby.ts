@@ -132,6 +132,8 @@ export type AbbyDoc = {
   customerEmail: string;
   /** TTC, en centimes. */
   amountCents: number;
+  /** HT, en centimes, quand Abby le donne (null sinon : jamais deviné). */
+  amountHtCents: number | null;
   /** Reste à payer pour une facture (centimes), quand Abby le donne. */
   remainingCents: number | null;
   emittedAt: Date | null;
@@ -174,6 +176,7 @@ function mapDoc(d: Raw): AbbyDoc {
     customerEmail: s(contact.email) || s(emails[0]) || s(cust.email) || s(org?.email),
     amountCents:
       entier(d.totalAmountWithTax) ?? entier(total.amountWithTaxAfterDiscount) ?? entier(d.totalAmountWithoutTax) ?? 0,
+    amountHtCents: entier(d.totalAmountWithoutTaxAfterDiscount) ?? entier(total.amountWithoutTaxAfterDiscount) ?? entier(d.totalAmountWithoutTax),
     remainingCents: entier(total.remainingAmountWithTax) ?? entier(d.remainingAmountWithTax),
     emittedAt: quand(d.emittedAt),
     dueAt: quand(d.dueAt ?? d.dueDate),
@@ -225,6 +228,11 @@ export async function facturesEnAttente(): Promise<AbbyDoc[]> {
  */
 export async function facturesRecentes(): Promise<AbbyDoc[]> {
   return memo("factures-recentes", () => billings({ type: ["invoice"], state: ["finalized", "paid"] }));
+}
+
+/** Les devis finalisés (envoyés), ni signés ni refusés : les devis en attente de réponse du client. */
+export async function devisFinalises(): Promise<AbbyDoc[]> {
+  return memo("devis-finalises", () => billings({ type: ["estimate"], state: ["finalized"] }, 3));
 }
 
 /**

@@ -28,7 +28,7 @@ export const API_KEY_PREFIX = "tpk_";
  * ventes dans l'annuaire. Une clé d'import ne lit rien du pipeline, et une clé
  * d'agent ne peut pas réécrire l'annuaire.
  */
-export type ApiScope = "pipeline:read" | "pipeline:write" | "annuaire:write" | "admin:prospection";
+export type ApiScope = "pipeline:read" | "pipeline:write" | "annuaire:write" | "admin:prospection" | "admin:lecture";
 
 /**
  * « admin:prospection » : la clé de l'admin de taochyagency.com (onglet
@@ -36,7 +36,16 @@ export type ApiScope = "pipeline:read" | "pipeline:write" | "annuaire:write" | "
  * prospects importés et crée, sur clic d'Emmanuel, client, devis et facture
  * dans Abby. Elle ne lit rien d'autre (ni pipeline, ni clients du portail).
  */
-export const API_SCOPES: ApiScope[] = ["pipeline:read", "pipeline:write", "annuaire:write", "admin:prospection"];
+/**
+ * « admin:lecture » : la même admin, en lecture seule et en chiffres agrégés —
+ * revenu mensuel, facturé du mois, devis en attente (point commercial de
+ * Jarvis) et avancement des publications par client (point « community »).
+ * Rien n'y est écrit. Les routes qui le demandent acceptent aussi
+ * « admin:prospection », pour que la clé déjà collée dans l'admin serve sans
+ * en recréer une : celle-ci écrit déjà dans Abby, lire des totaux ne lui
+ * donne rien de plus fort.
+ */
+export const API_SCOPES: ApiScope[] = ["pipeline:read", "pipeline:write", "annuaire:write", "admin:prospection", "admin:lecture"];
 
 export const isApiScope = (v: string): v is ApiScope => API_SCOPES.includes(v as ApiScope);
 
@@ -46,6 +55,7 @@ const CADENCE: Record<ApiScope, Cadence> = {
   "pipeline:write": "ecriture",
   "annuaire:write": "ecriture",
   "admin:prospection": "ecriture",
+  "admin:lecture": "lecture",
 };
 
 /* ------------------------------------------------------- authentification -- */
@@ -140,7 +150,8 @@ type Handler<Ctx> = (request: Request, cle: ApiKey, ctx: Ctx) => Promise<Respons
  * suit, reçoit une page en 200, et l'appelant lit un succès alors que rien n'a
  * été fait.
  */
-export function withApiKey<Ctx = unknown>(scope: ApiScope, handler: Handler<Ctx>) {
+export function withApiKey<Ctx = unknown>(scopes: ApiScope | ApiScope[], handler: Handler<Ctx>) {
+  const acceptes = Array.isArray(scopes) ? scopes : [scopes];
   return async (request: Request, ctx: Ctx): Promise<Response> => {
     const cle = await currentKey(request);
     if (!cle) {
@@ -150,11 +161,13 @@ export function withApiKey<Ctx = unknown>(scope: ApiScope, handler: Handler<Ctx>
       );
     }
 
-    if (!hasScope(cle, scope)) {
+    // Le premier droit accepté que la clé porte : c'est lui qui fixe la cadence.
+    const scope = acceptes.find((s) => hasScope(cle, s));
+    if (!scope) {
       // Nommer le droit manquant : un agent qui reçoit « non autorisé » sans
       // rien d'autre ne peut ni corriger son appel ni le signaler utilement.
       return Response.json(
-        { error: `Cette clé ne porte pas le droit « ${scope} ».` },
+        { error: `Cette clé ne porte pas le droit « ${acceptes.join(" » ou « ")} ».` },
         { status: 403 },
       );
     }

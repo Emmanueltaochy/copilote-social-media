@@ -49,8 +49,9 @@ export async function revoquerCleImport(formData: FormData): Promise<void> {
 
 /**
  * La clé de l'admin taochyagency.com (Prospection → « Réponses et devis ») :
- * droit « admin:prospection » seulement (réponses des prospects, catalogue et
- * création de devis ou de factures dans Abby). Jeton montré une seule fois.
+ * droits « admin:prospection » (réponses des prospects, catalogue et
+ * création de devis ou de factures dans Abby) et « admin:lecture » (chiffres et
+ * point community de Jarvis, lecture seule). Jeton montré une seule fois.
  */
 export async function creerCleAdmin(): Promise<CleImportState> {
   const user = await requireDirection();
@@ -59,7 +60,7 @@ export async function creerCleAdmin(): Promise<CleImportState> {
     name: "Admin taochyagency.com (réponses et devis)",
     tokenHash: hashToken(jeton),
     prefix: jeton.slice(0, 12),
-    scopes: ["admin:prospection"],
+    scopes: ["admin:prospection", "admin:lecture"],
     departments: ["social", "web"],
     createdById: user.id,
   });
