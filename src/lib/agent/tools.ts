@@ -443,75 +443,63 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: "creer_client_social",
+    name: "creer_client",
     description:
-      "Crée un client du pôle social (réseaux sociaux), sans devis Abby ni projet web : fiche client, charte vide à compléter, contact principal. Si un client porte déjà ce nom, ajoute seulement le pôle social à sa fiche (aucun doublon). Mode « validation » par défaut : le client valide chaque publication dans son portail. Ne fixe aucun montant (honoraires, heures vendues) : le PDG les saisit lui-même sur la fiche. N'envoie rien au client. À n'utiliser que sur demande du PDG.",
+      "Crée un nouveau client dans Pilot, sans devis Abby : nom, nom court, pôles (social et/ou web), mode de publication, contact principal, dossier Drive. Refuse si un client porte déjà ce nom (renvoie alors son client_id existant). Mode « validation » par défaut : le client valide chaque publication dans son portail. Ne fixe aucun montant (honoraires, heures vendues) et ne crée aucun projet web : le PDG complète la fiche. N'envoie rien au client. À n'utiliser que sur demande du PDG.",
     schema: z.object({
       nom: z.string().trim().min(1).describe("Nom complet du client, tel qu'il doit apparaître"),
-      nom_court: z.string().trim().max(24).optional().describe("Nom court pour les tableaux"),
-      secteur: z.string().trim().optional(),
-      contenus_par_mois: z.number().int().min(0).optional().describe("Nombre de contenus dus par mois, si le PDG l'a donné"),
-      tournages_inclus: z.number().int().min(0).optional(),
+      nom_court: z.string().trim().min(1).max(24).optional().describe("Nom court pour les tableaux (24 caractères au plus) ; par défaut le nom"),
+      poles: z.array(z.enum(["social", "web"])).min(1).default(["social"]).describe("Pôles qui travaillent pour ce client"),
+      mode: z.enum(["validation", "confiance"]).default("validation").describe("« confiance » seulement sur instruction explicite du PDG"),
       contact_nom: z.string().trim().optional(),
-      contact_email: z.string().email().optional(),
-      contact_role: z.string().trim().optional(),
-      mode: z.enum(["validation", "confiance"]).optional().describe("« confiance » seulement sur instruction explicite du PDG"),
+      contact_email: z.string().trim().email().optional(),
+      drive: z.string().trim().optional().describe("Identifiant ou lien du dossier Google Drive du client"),
     }),
-    roles: ["directeur", "community_manager"],
+    roles: ["directeur", "community_manager", "chef_de_projet_web"],
     run: async (
       i: {
         nom: string;
         nom_court?: string;
-        secteur?: string;
-        contenus_par_mois?: number;
-        tournages_inclus?: number;
+        poles: ("social" | "web")[];
+        mode: "validation" | "confiance";
         contact_nom?: string;
         contact_email?: string;
-        contact_role?: string;
-        mode?: "validation" | "confiance";
+        drive?: string;
       },
       ctx: ToolCtx,
     ) => {
-      let [client] = await db.select().from(clients).where(eq(clients.name, i.nom)).limit(1);
-      let cree = false;
-      if (client) {
-        if (client.departments.includes("social")) {
-          return { deja_fait: true, client_id: client.id, lien: `/contacts/${client.id}`, poles: client.departments };
-        }
-        await db.update(clients).set({ departments: [...client.departments, "social"] }).where(eq(clients.id, client.id));
-      } else {
-        [client] = await db
-          .insert(clients)
-          .values({
-            name: i.nom,
-            shortName: i.nom_court || i.nom.slice(0, 24),
-            sector: i.secteur || null,
-            contentTarget: i.contenus_par_mois ?? 0,
-            shootsIncluded: i.tournages_inclus ?? 0,
-            departments: ["social"],
-            publishMode: i.mode ?? "validation",
-          })
-          .returning();
-        await db.insert(brands).values({ clientId: client.id }).onConflictDoNothing();
-        cree = true;
-      }
+      const [exists] = await db.select({ id: clients.id }).from(clients).where(eq(clients.name, i.nom)).limit(1);
+      if (exists) return { fait: false, raison: `Un client porte déjà le nom « ${i.nom} ».`, client_id: exists.id, lien: `/contacts/${exists.id}` };
+      // Un lien de dossier Drive (…/folders/<id>?usp=…) comme un identifiant nu.
+      const driveId = i.drive ? (i.drive.match(/folders\/([A-Za-z0-9_-]+)/)?.[1] ?? i.drive.match(/[?&]id=([A-Za-z0-9_-]+)/)?.[1] ?? i.drive) : null;
+      if (driveId && !/^[A-Za-z0-9_-]{10,}$/.test(driveId)) return { fait: false, raison: "Le dossier Drive n'est pas reconnu : donne son lien ou son identifiant." };
+      const [client] = await db
+        .insert(clients)
+        .values({
+          name: i.nom,
+          shortName: i.nom_court || i.nom.slice(0, 24),
+          departments: [...new Set(i.poles)],
+          publishMode: i.mode,
+          driveFolderId: driveId,
+        })
+        .returning();
+      await db.insert(brands).values({ clientId: client.id }).onConflictDoNothing();
       if (i.contact_nom || i.contact_email) {
-        const reach = i.contact_email?.toLowerCase() || null;
-        const [known] = reach
-          ? await db.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.clientId, client.id), eq(contacts.reach, reach))).limit(1)
-          : [];
-        if (!known)
-          await db.insert(contacts).values({ clientId: client.id, name: i.contact_nom || i.nom, role: i.contact_role || "Contact principal", reach });
+        await db.insert(contacts).values({
+          clientId: client.id,
+          name: i.contact_nom || i.nom,
+          role: "Contact principal",
+          reach: i.contact_email?.toLowerCase() || null,
+        });
       }
-      const txt = cree ? `Client social créé : ${client.shortName}` : `Pôle social ajouté à ${client.shortName}`;
+      const txt = `Client créé : ${client.shortName} (${client.departments.join(" + ")}, mode ${i.mode})`;
       await journal(ctx, client.id, txt);
       ctx.log(txt, `/contacts/${client.id}`);
       return {
         fait: true,
-        cree,
         client_id: client.id,
         lien: `/contacts/${client.id}?onglet=contrat`,
-        a_completer_par_le_pdg: ["honoraires mensuels", "heures vendues", "charte (ton, couleurs, mots interdits)", "raccordement Metricool et dossier Drive", "rythme de publication"],
+        a_completer_par_le_pdg: ["honoraires et heures vendues", "charte (ton, couleurs, mots interdits)", "raccordement Metricool", ...(driveId ? [] : ["dossier Drive"]), "rythme de publication"],
       };
     },
   },
