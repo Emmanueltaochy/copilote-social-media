@@ -443,6 +443,79 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "creer_client_social",
+    description:
+      "Crée un client du pôle social (réseaux sociaux), sans devis Abby ni projet web : fiche client, charte vide à compléter, contact principal. Si un client porte déjà ce nom, ajoute seulement le pôle social à sa fiche (aucun doublon). Mode « validation » par défaut : le client valide chaque publication dans son portail. Ne fixe aucun montant (honoraires, heures vendues) : le PDG les saisit lui-même sur la fiche. N'envoie rien au client. À n'utiliser que sur demande du PDG.",
+    schema: z.object({
+      nom: z.string().trim().min(1).describe("Nom complet du client, tel qu'il doit apparaître"),
+      nom_court: z.string().trim().max(24).optional().describe("Nom court pour les tableaux"),
+      secteur: z.string().trim().optional(),
+      contenus_par_mois: z.number().int().min(0).optional().describe("Nombre de contenus dus par mois, si le PDG l'a donné"),
+      tournages_inclus: z.number().int().min(0).optional(),
+      contact_nom: z.string().trim().optional(),
+      contact_email: z.string().email().optional(),
+      contact_role: z.string().trim().optional(),
+      mode: z.enum(["validation", "confiance"]).optional().describe("« confiance » seulement sur instruction explicite du PDG"),
+    }),
+    roles: ["directeur", "community_manager"],
+    run: async (
+      i: {
+        nom: string;
+        nom_court?: string;
+        secteur?: string;
+        contenus_par_mois?: number;
+        tournages_inclus?: number;
+        contact_nom?: string;
+        contact_email?: string;
+        contact_role?: string;
+        mode?: "validation" | "confiance";
+      },
+      ctx: ToolCtx,
+    ) => {
+      let [client] = await db.select().from(clients).where(eq(clients.name, i.nom)).limit(1);
+      let cree = false;
+      if (client) {
+        if (client.departments.includes("social")) {
+          return { deja_fait: true, client_id: client.id, lien: `/contacts/${client.id}`, poles: client.departments };
+        }
+        await db.update(clients).set({ departments: [...client.departments, "social"] }).where(eq(clients.id, client.id));
+      } else {
+        [client] = await db
+          .insert(clients)
+          .values({
+            name: i.nom,
+            shortName: i.nom_court || i.nom.slice(0, 24),
+            sector: i.secteur || null,
+            contentTarget: i.contenus_par_mois ?? 0,
+            shootsIncluded: i.tournages_inclus ?? 0,
+            departments: ["social"],
+            publishMode: i.mode ?? "validation",
+          })
+          .returning();
+        await db.insert(brands).values({ clientId: client.id }).onConflictDoNothing();
+        cree = true;
+      }
+      if (i.contact_nom || i.contact_email) {
+        const reach = i.contact_email?.toLowerCase() || null;
+        const [known] = reach
+          ? await db.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.clientId, client.id), eq(contacts.reach, reach))).limit(1)
+          : [];
+        if (!known)
+          await db.insert(contacts).values({ clientId: client.id, name: i.contact_nom || i.nom, role: i.contact_role || "Contact principal", reach });
+      }
+      const txt = cree ? `Client social créé : ${client.shortName}` : `Pôle social ajouté à ${client.shortName}`;
+      await journal(ctx, client.id, txt);
+      ctx.log(txt, `/contacts/${client.id}`);
+      return {
+        fait: true,
+        cree,
+        client_id: client.id,
+        lien: `/contacts/${client.id}?onglet=contrat`,
+        a_completer_par_le_pdg: ["honoraires mensuels", "heures vendues", "charte (ton, couleurs, mots interdits)", "raccordement Metricool et dossier Drive", "rythme de publication"],
+      };
+    },
+  },
+  {
     name: "deleguer",
     description:
       "Confie une mission opérationnelle à un membre de ton équipe IA et rend son compte rendu. « community_manager » : contenus, planning, médias Drive, validation client, programmation Metricool. « chef_de_projet_web » : devis signés Abby, création de client/projet web, cahier des charges, invitation du client. Donne une consigne précise et complète (client, dates, fréquence, attentes).",

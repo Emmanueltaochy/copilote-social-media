@@ -31,7 +31,7 @@ async function handle(msg: Rpc, userId: string) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "taochy-pilot", version: "1.0.0" },
         instructions:
-          "Outils de Taochy Pilot (agence Taochy, La Réunion). Heures : La Réunion, format AAAA-MM-JJTHH:MM. Commencez par lister_clients puis fiche_client (charte : ton, couleurs, mots interdits) avant de créer. Un client « validation » valide dans son portail avant toute publication : utilisez envoyer_en_validation ; un client « confiance » peut être programmé directement. Pour joindre un visuel créé ailleurs (Canva), exportez-le dans le dossier Drive du client puis utilisez chercher_rushs_drive et importer_rushs_drive.",
+          "Outils de Taochy Pilot (agence Taochy, La Réunion). Heures : La Réunion, format AAAA-MM-JJTHH:MM. Pour un nouveau client réseaux sociaux sans devis Abby, utilisez creer_client_social (pôle social, mode validation par défaut). Commencez par lister_clients puis fiche_client (charte : ton, couleurs, mots interdits) avant de créer. Un client « validation » valide dans son portail avant toute publication : utilisez envoyer_en_validation ; un client « confiance » peut être programmé directement. Pour joindre un visuel créé ailleurs (Canva), exportez-le dans le dossier Drive du client puis utilisez chercher_rushs_drive et importer_rushs_drive.",
       });
     case "ping":
       return ok({});
